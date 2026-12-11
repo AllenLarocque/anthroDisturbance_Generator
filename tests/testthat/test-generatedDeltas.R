@@ -25,7 +25,7 @@ deltaFixture <- function(withPotential) {
   }
   dp <- rbind(
     data.table::data.table(dataName = "mining", dataClass = "potentialMining", disturbanceType = "Generating",
-      disturbanceRate = 1, disturbanceSize = "1", disturbanceOrigin = "mining", disturbanceEnd = "",
+      disturbanceRate = 0.9, disturbanceSize = "1", disturbanceOrigin = "mining", disturbanceEnd = "",
       disturbanceInterval = 1L, resolutionVector = 1),
     data.table::data.table(dataName = "pipelines", dataClass = "roads", disturbanceType = "Connecting",
       disturbanceRate = NA_real_, disturbanceSize = NA_character_, disturbanceOrigin = "mining",
@@ -33,8 +33,12 @@ deltaFixture <- function(withPotential) {
   list(r = rr, sa = saa, dl = dl, dp = dp)
 }
 
-runDelta <- function(fx, seed = 1) {
+runDelta <- function(fx, seed = 1, env = parent.frame()) {
   set.seed(seed)
+  # Only the random shape is stubbed (one fixed 1 m2 polygon); marking, routing and merge are live
+  fixed <- mineSq(2, 2, 1)
+  testthat::local_mocked_bindings(randomStudyArea = function(...) fixed, .package = "SpaDES.tools",
+                                  .env = env)
   suppressWarnings(generateDisturbancesShp(
     disturbanceParameters = fx$dp, disturbanceList = fx$dl, rasterToMatch = fx$r, studyArea = fx$sa,
     fires = NULL, currentTime = 2020, firstTime = FALSE, growthStepGenerating = 1,
@@ -54,18 +58,13 @@ mergeDelta <- function(fx, out) {
 
 test_that("one retained old mine and one new mine: one new road, from the new mine only, both rows TRUE", {
   fx <- deltaFixture(withPotential = TRUE)
-  # The generator draws a random blob that can come out in several pieces: take the first seed that
-  # gives one new mine, so "one new mine" is a fact of the fixture and not an assumption.
-  out <- NULL
-  for (seed in 1:15) {
-    out <- runDelta(fx, seed)
-    if (nrow(out$individualLayers$mining$mining) == 1L) break
-  }
+  out <- runDelta(fx)  # randomStudyArea is stubbed: always one 1 m2 polygon at (2, 2)
   il <- out$individualLayers
   newMine <- il$mining$mining
   newRoad <- il$pipelines$roads
   expect_equal(nrow(newMine), 1L)
   expect_true(all(newMine$generatedThisStep))
+  expect_equal(nrow(newMine), 1L)
   expect_equal(nrow(newRoad), 1L)                         # exactly one new road
   expect_true(all(newRoad$generatedThisStep))
   # the road leaves the new mine, not the old one
@@ -106,6 +105,74 @@ test_that("generated-delta helpers", {
   expect_false(any(al$past$generatedThisStep))
   expect_false(any(al$curr$generatedThisStep))
   expect_identical(alignGeneratedThisStep(v, v), list(past = v, curr = v)) # neither flagged: unchanged
+})
+
+test_that("the per-year payload carries TRUE for the new mine and the new road only", {
+  fx <- deltaFixture(withPotential = TRUE)
+  out <- runDelta(fx)
+  # what the module publishes as sim$currentDisturbanceLayer[[paste0("Year", t)]] (Task 4 converter input)
+  payload <- out$currentDisturbanceLayer
+  keys <- unlist(lapply(names(payload), function(s) paste(s, names(payload[[s]]), sep = "/")))
+  expect_true(all(c("mining/mining") %in% keys))
+  mines <- payload$mining$mining
+  expect_equal(nrow(mines), 1L)
+  expect_true(all(mines$generatedThisStep))
+  roadRows <- unlist(lapply(payload, function(sec) lapply(sec, function(v)
+    if (inherits(v, "SpatVector") && "generatedThisStep" %in% names(v) &&
+        all(terra::geomtype(v) == "lines")) v$generatedThisStep)), use.names = FALSE)
+  expect_equal(length(roadRows), 1L)       # exactly one new road row in the payload
+  expect_true(all(roadRows))
+  # Task 4/5 integration owns the converter round trip (featuresFromDisturbanceList); this fork
+  # test only fixes the contract that its input carries TRUE for new rows and no other flag.
+})
+
+test_that("a prior road does not stay TRUE after a step that generates nothing", {
+  fx <- deltaFixture(withPotential = TRUE)
+  out1 <- runDelta(fx)
+  merged1 <- mergeDelta(fx, out1)
+  # the module overlays the returned layers on the cumulative list
+  overlay <- function(cum, delta) {
+    for (sec in names(delta)) for (lay in names(delta[[sec]])) cum[[sec]][[lay]] <- delta[[sec]][[lay]]
+    cum
+  }
+  cum <- overlay(fx$dl, merged1)
+  anyTrue <- function(l) any(unlist(lapply(l, function(sec) lapply(sec, function(v)
+    inherits(v, "SpatVector") && "generatedThisStep" %in% names(v) && any(v$generatedThisStep)))))
+  expect_true(anyTrue(cum))                       # step 1 left TRUE rows
+  # step 2 starts: the generation tick clears the flags of the cumulative list
+  cum2 <- clearGeneratedThisStep(cum)
+  expect_false(anyTrue(cum2))
+  fx2 <- list(r = fx$r, sa = fx$sa, dp = fx$dp, dl = cum2)
+  fx2$dl$mining$potentialMining <- NULL           # nothing can be generated
+  out2 <- runDelta(fx2)
+  expect_true(is.null(out2$individualLayers$pipelines$roads) ||
+                nrow(out2$individualLayers$pipelines$roads) == 0L)
+  cum3 <- overlay(cum2, mergeDelta(fx2, out2))
+  expect_false(anyTrue(cum3))
+  expect_equal(nrow(cum3$pipelines$roads), nrow(cum$pipelines$roads))  # roads untouched
+})
+
+test_that("a prior raster merges with a logical FALSE flag, never NA", {
+  fx <- deltaFixture(withPotential = TRUE)
+  out <- runDelta(fx)
+  ras <- terra::rasterize(fx$dl$mining$mining, fx$r, field = 1)
+  fx$dl$mining$mining <- ras
+  merged <- mergeDelta(fx, out)
+  m <- merged$mining$mining
+  expect_s4_class(m, "SpatVector")
+  expect_type(m$generatedThisStep, "logical")
+  expect_false(anyNA(m$generatedThisStep))
+  expect_equal(sum(m$generatedThisStep), 1L)
+  expect_gte(nrow(m), 2L)
+})
+
+test_that("clearGeneratedThisStep leaves other layers and the list shape alone", {
+  v <- setGeneratedThisStep(mineSq(0, 0), TRUE)
+  l <- list(a = list(x = v, y = NULL), b = NULL, c = list(z = 1))
+  o <- clearGeneratedThisStep(l)
+  expect_identical(names(o), names(l))
+  expect_false(any(o$a$x$generatedThisStep))
+  expect_equal(o$c$z, 1)
 })
 
 test_that("both recurring events stay at priority 4 after init and after one step", {

@@ -154,6 +154,10 @@ replaceListFast <- function(disturbanceList,
                 currDist[["createdInSimulationTime"]] <- rep(currentTime, nrow(currDist)) # rep(): terra errors on 0-row SpatVector with a scalar
               }
             }
+            # A converted raster has no flag column yet: align again so no row gets NA
+            flagged <- alignGeneratedThisStep(pastDist, currDist)
+            pastDist <- flagged$past
+            currDist <- flagged$curr
             wid <- 0.0000000003
             if (nrow(pastDist) > 0 && !all(terra::geomtype(pastDist) == "polygons")) {
               pastDistBuf <- terra::buffer(pastDist, width = wid)

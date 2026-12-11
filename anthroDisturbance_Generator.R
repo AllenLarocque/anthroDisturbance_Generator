@@ -592,6 +592,8 @@ doEvent.anthroDisturbance_Generator = function(sim, eventTime, eventType) {
     },
     generatingDisturbances = {
       
+      # rows flagged in an earlier step are not this step's deltas
+      sim$disturbanceList <- clearGeneratedThisStep(sim$disturbanceList)
       # make sure .firstYear exists 
       if (is.null(mod$.firstYear) || length(mod$.firstYear) != 1L) mod$.firstYear <- NA
       

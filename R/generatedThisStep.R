@@ -27,3 +27,15 @@ alignGeneratedThisStep <- function(past, curr) {
   if (inherits(curr, "SpatVector") && !has(curr)) curr <- setGeneratedThisStep(curr, FALSE)
   list(past = past, curr = curr)
 }
+
+# Clear the flag on every vector layer of a cumulative disturbance list (start of a generation tick),
+# so a layer that no update touches never keeps the flag of an earlier step. The per-year snapshots
+# published in currentDisturbanceLayer are separate objects and are not changed.
+clearGeneratedThisStep <- function(disturbanceList) {
+  lapply(disturbanceList, function(sector) {
+    if (!is.list(sector)) return(sector)
+    lapply(sector, function(lay) {
+      if (inherits(lay, "SpatVector") && "generatedThisStep" %in% names(lay)) setGeneratedThisStep(lay, FALSE) else lay
+    })
+  })
+}
