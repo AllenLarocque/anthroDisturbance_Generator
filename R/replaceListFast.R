@@ -61,8 +61,8 @@ replaceListFast <- function(disturbanceList,
       upToDate <- unlist(upToDate)
       # Merge the updated lists with the current disturbance ones:
       if (is.null(names(upToDate))) {
-        message(paste0("names(upToDate) for SECTOR = ", Sector, " is NULL. Entering browser mode..."))
-        browser()
+        stop("replaceListFast: names(upToDate) for SECTOR = ", Sector, " is NULL. The updated layers ",
+             "of a sector must be named; cannot merge them with the current disturbances.", call. = FALSE)
       }
       internalLays <- lapply(names(upToDate), function(layName) {
         # Updated disturbances

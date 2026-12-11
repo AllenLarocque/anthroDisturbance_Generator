@@ -676,9 +676,8 @@ generateDisturbancesShp <- function(disturbanceParameters,
           if (NROW(potLay) > 1)
             potLay <- aggregate(potLay, by = aggby, dissolve = TRUE, count = FALSE)
           if (length(potLay) == 0){# In case the cropped area doens't have anything
-            message(paste0("The potential area for ", Sector, " class ", ORIGIN, " is NULL.",
-                           " Likely cropped out from studyArea. Returning NULL."))
-            browser()
+            warning(paste0("generateDisturbancesShp: the potential area for ", Sector, " class ", ORIGIN,
+                           " is NULL. Likely cropped out from studyArea. Returning NULL."), immediate. = TRUE)
             return(NULL)
           }
           
@@ -1169,8 +1168,8 @@ generateDisturbancesShp <- function(disturbanceParameters,
                 }
                 
                 if (!"Pot_Clus" %in% names(cropLayFinalDT)){
-                  message("Pot_Clus not found in cropLayFinalDT. Debug")
-                  browser()
+                  stop("generateDisturbancesShp: column 'Pot_Clus' not found in cropLayFinalDT for ",
+                       Sector, "; it is needed to sum the buffered area by potential cluster.", call. = FALSE)
                 }
                 cropLayFinalDT[, sumBuffAreaM2 := sum(get(areaCol)), by = "Pot_Clus"] 
                 # Need to do by potential as for each potential, cluster numbers are repeated
@@ -1199,8 +1198,8 @@ generateDisturbancesShp <- function(disturbanceParameters,
                     "%). Something may be wrong."
                   ))
                   if (isTRUE(getOption("anthroDisturbance.debugClusters", FALSE))) {
-                    message("Entering debug mode because anthroDisturbance.debugClusters = TRUE")
-                    browser()
+                    stop("generateDisturbancesShp: total contribution of clusters is ", round(pct_sum, 3),
+                         "% (> 100%) and anthroDisturbance.debugClusters = TRUE asks to stop here.", call. = FALSE)
                   }
                 } # TODO test
                 # 2. Choose randomly clusters (with different probabilities) that sum to the total expected new. 
@@ -1332,9 +1331,8 @@ generateDisturbancesShp <- function(disturbanceParameters,
                   # added to the center point in the next best available area.
                   howManyMissing <- seismicLineGrids-length(centerPoint)
                   if (howManyMissing < 0){
-                    message(paste0("spatSample has sampled ", length(centerPoint), " while the expected ",
-                                   "number of points was ", seismicLineGrids, ". Entering browser mode."))
-                    browser()
+                    stop("generateDisturbancesShp: spatSample has sampled ", length(centerPoint),
+                         " points, more than the expected number of points (", seismicLineGrids, ").", call. = FALSE)
                   } 
                   message(paste0("spatSample has sampled ", length(centerPoint), " while the expected ",
                                  "number of points was ", seismicLineGrids, ". Choosing more points from ",
@@ -1386,7 +1384,10 @@ generateDisturbancesShp <- function(disturbanceParameters,
                                      ncol = 2, byrow = TRUE), type="points", crs=crs(centerPoint[ROW,]))
                   polyArea <- as.polygons(pnt, extent=TRUE)
                   # 5.3. Create a raster with the desired distance between the points
-                  polRas <- tryCatch(rast(polyArea, resolution = rs[ROW,]), error = function(e) browser())
+                  polRas <- tryCatch(rast(polyArea, resolution = rs[ROW,]), error = function(e) {
+                    stop("generateDisturbancesShp: could not create the raster for the seismic line grid ",
+                         "(row ", ROW, "): ", conditionMessage(e), call. = FALSE)
+                  })
                   # To points: This is now a vector
                   gridPoints <- suppressWarnings(as.points(polRas, na.rm = TRUE))
                   # Now I need to find the first and last dots to connect
@@ -1466,7 +1467,8 @@ generateDisturbancesShp <- function(disturbanceParameters,
               newDist <- SpaDES.tools::randomStudyArea(center = centerPoint, size = Size)
               
               ### CATCHING PROBLEMS ###
-              if (is.na(newDist)) browser()
+              if (is.na(newDist)) stop("generateDisturbancesShp: SpaDES.tools::randomStudyArea() returned NA for ",
+                                       Sector, " (size = ", Size, ").", call. = FALSE)
               #########################
               
               cn <- names(centerPoint)
@@ -1946,8 +1948,8 @@ generateDisturbancesShp <- function(disturbanceParameters,
               }
             }
             if (any(is.na(as.vector(ext(oriLayVect[i, ]))))){
-              print("oriLayVect extent is NA. Fix didn't work. Debug.")
-              browser()
+              stop("generateDisturbancesShp: the extent of oriLayVect (feature ", i, ", ", Sector,
+                   ") is NA and the earlier fix did not repair it.", call. = FALSE)
             } 
             if (maskWaterAndMountainsFromLines){
               # crop the avoidance mask around the current origin
@@ -2020,8 +2022,8 @@ generateDisturbancesShp <- function(disturbanceParameters,
       names(Lay) <- disturbanceEnd
       if (disturbanceRateRelatesToBufferedArea){
         if (length(disturbanceEnd)>1){
-          print("Size > 1. Debug")
-          browser()
+          stop("generateDisturbancesShp: more than one disturbanceEnd (", paste(disturbanceEnd, collapse = ", "),
+               ") is not supported when disturbanceRateRelatesToBufferedArea is TRUE.", call. = FALSE)
         } 
         LayBuff <- terra::buffer(Lay[[disturbanceEnd]], width = 500) # Need to aggregate to avoid double counting!
         LayBuff <- clipToStudyArea(LayBuff)
@@ -2123,7 +2125,6 @@ generateDisturbancesShp <- function(disturbanceParameters,
         } else {
           warning("Rasters are not NULL, but the number of rasters doesn't match the number of names. Please debug.", 
                   immediate. = TRUE)
-          browser()
         }
       } else {
         message(paste0("The current disturbance raster for ", SECTOR, " is NULL. Returning without internal names."))
@@ -2134,9 +2135,9 @@ generateDisturbancesShp <- function(disturbanceParameters,
   if (length(curDistRas) == length(names(currentDisturbance))){
     names(curDistRas) <- names(currentDisturbance)
   } else {
-    warning("The number of rasters doesn't match the number of names. Please debug.", 
-            immediate. = TRUE)
-    browser()
+    stop("generateDisturbancesShp: the number of sector layers (", length(curDistRas),
+         ") doesn't match the number of sector names (", length(names(currentDisturbance)),
+         "); sectors would be mis-keyed.", call. = FALSE)
   }
   # Cleanup the NULLS!
   curDistRas <- anthroDisturbanceUtils::cleanupList(curDistRas, 
