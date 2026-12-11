@@ -18,7 +18,8 @@ calculateRate <- function(disturbanceParameters,
                           urlNEW,
                           archiveOLD,
                           targetFileOLD,
-                          urlOLD){
+                          urlOLD,
+                          inputIdentity = NULL){
   if (length(whichToUpdate) == 0) {
     message("calculateRate: no rows need updating, returning original table.")
     return(disturbanceParameters)
@@ -65,10 +66,10 @@ calculateRate <- function(disturbanceParameters,
                    " simulate development scenarios focusing on individual disturbances."), 
             immediate. = TRUE)
     
-    AD_changed_file <- file.path(destinationPath, 
-                                 paste0("anthropogenicDisturbance_ECCC_", 
-                                        diffYears,"_", digest(studyArea),".csv"))
-    if (!file.exists(AD_changed_file)){
+    # Both cache reads and writes use the same keyed path; NULL means "no usable identity: skip".
+    AD_changed_file <- rateCachePath(destinationPath, "anthropogenicDisturbance_ECCC", diffYears,
+                                     studyArea, inputIdentity, aggregateSameDisturbances)
+    if (is.null(AD_changed_file) || !file.exists(AD_changed_file)){
       distECCC <- disturbanceInfoFromECCC(
         studyArea                     = studyArea, 
         RTM                           = RTM,
@@ -87,7 +88,8 @@ calculateRate <- function(disturbanceParameters,
         urlNEW                        = urlNEW,
         archiveOLD                    = archiveOLD,
         targetFileOLD                 = targetFileOLD,
-        urlOLD                        = urlOLD
+        urlOLD                        = urlOLD,
+        inputIdentity                 = inputIdentity
       )
       
       AD_changed <- distECCC[["AD_changed"]]
@@ -154,10 +156,9 @@ calculateRate <- function(disturbanceParameters,
                            ". Using example data derived from the Northwest Territories. If other",
                            " rates are desired, please provide DisturbanceRate"),
                     immediate. = TRUE)
-            prop_file <- file.path(destinationPath, 
-                                   paste0("proportionTable_ECCC_", diffYears, "_", 
-                                          digest(studyArea),".csv"))
-            if (!file.exists(prop_file)) {
+            prop_file <- rateCachePath(destinationPath, "proportionTable_ECCC", diffYears,
+                                       studyArea, inputIdentity, aggregateSameDisturbances)
+            if (is.null(prop_file) || !file.exists(prop_file)) {
               if (!exists("distECCC")) {
                 distECCC <- disturbanceInfoFromECCC(
                   studyArea                     = studyArea, 
@@ -177,7 +178,8 @@ calculateRate <- function(disturbanceParameters,
                   urlNEW                        = urlNEW,
                   archiveOLD                    = archiveOLD,
                   targetFileOLD                 = targetFileOLD,
-                  urlOLD                        = urlOLD
+                  urlOLD                        = urlOLD,
+                  inputIdentity                 = inputIdentity
                 )
               }
               proportionTable <- distECCC[["proportionTable"]]

@@ -564,6 +564,17 @@ doEvent.anthroDisturbance_Generator = function(sim, eventTime, eventType) {
             distRateArg <- NULL
           }
         }
+        # Identity of everything the ECCC-derived rate tables depend on, computed here (before
+        # either cache lookup). NULL (an input not yet prepared) makes calculateRate() skip its cache.
+        rateIdentity <- if (is.null(distRateArg)) {
+          rateInputIdentity(urlNEW = P(sim)$urlNEW, urlOLD = P(sim)$urlOLD,
+                            archiveNEW = P(sim)$archiveNEW, archiveOLD = P(sim)$archiveOLD,
+                            targetFileNEW = P(sim)$targetFileNEW, targetFileOLD = P(sim)$targetFileOLD,
+                            destinationPath = Paths[["inputPath"]], RTM = sim$rasterToMatch,
+                            disturbanceRateRelatesToBufferedArea = P(sim)$disturbanceRateRelatesToBufferedArea,
+                            maskOutLinesFromPolys = P(sim)$maskOutLinesFromPolys,
+                            disturbanceDT = sim$disturbanceDT, disturbanceList = sim$disturbanceList)
+        } else NULL
         sim$disturbanceParameters <- calculateRate(disturbanceParameters = sim$disturbanceParameters,
                                                    whichToUpdate = mod$.whichNeedRates,
                                                    studyArea = sim$studyArea,
@@ -582,7 +593,8 @@ doEvent.anthroDisturbance_Generator = function(sim, eventTime, eventType) {
                                                    urlNEW = P(sim)$urlNEW,
                                                    archiveOLD = P(sim)$archiveOLD,
                                                    targetFileOLD = P(sim)$targetFileOLD,
-                                                   urlOLD = P(sim)$urlOLD
+                                                   urlOLD = P(sim)$urlOLD,
+                                                   inputIdentity = rateIdentity
         )
       }
       if (isTRUE(P(sim)$verboseDiagnostics)) {
