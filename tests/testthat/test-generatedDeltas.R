@@ -114,6 +114,22 @@ test_that("retained layers keep their cumulative rows and timestamps over three 
   }
 })
 
+test_that("an unflagged incoming vector appends even when the past layer is flagged", {
+  fx <- deltaFixture(withPotential = FALSE)
+  past <- fx$dl$roads$roads
+  past$createdInSimulationTime <- 2011
+  past <- setGeneratedThisStep(past, FALSE)            # historical layer carries the flag, all FALSE
+  fx$dl$roads$roads <- past
+  incoming <- terra::vect(sf::st_sfc(sf::st_linestring(rbind(c(0.5, 8.5), c(9.5, 8.5)))))
+  terra::crs(incoming) <- terra::crs(past); incoming$Class <- "roads"   # no flag column, as the raster generator returns
+  expect_false("generatedThisStep" %in% names(incoming))
+  merged <- mergeDelta(fx, list(individualLayers = list(roads = list(roads = incoming)),
+                                seismicLinesFirstYear = NULL), 2021)
+  expect_equal(nrow(merged$roads$roads), 2L)
+  expect_setequal(merged$roads$roads$createdInSimulationTime, c(2011, 2021))
+  expect_false(anyNA(merged$roads$roads$generatedThisStep))
+})
+
 test_that("zero new mines with an old mine: zero new roads and the retained layer is unchanged", {
   fx <- deltaFixture(withPotential = FALSE)               # no potential: nothing can be generated
   out <- runDelta(fx)
@@ -160,7 +176,6 @@ test_that("the per-year payload has exactly one TRUE row at mining/mining and at
   newIds <- c(if ("featureID" %in% names(mines)) mines$featureID, if ("featureID" %in% names(roads)) roads$featureID)
   expect_false(any(newIds %in% existingIds))
   expect_true(all(is.na(newIds)))
-  # the featureIDs of the existing rows are intact in the payload's FALSE rows
   # (Task 4/5 integration owns the converter round trip, disturbanceListToFeatures().)
 })
 

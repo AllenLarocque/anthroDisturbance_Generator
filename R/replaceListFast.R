@@ -128,14 +128,18 @@ replaceListFast <- function(disturbanceList,
           pastDist[["createdInSimulationTime"]] <- rep(currentTime - 10, nrow(pastDist))
         }
         # Rows from earlier steps are never generated deltas; both sides carry the column when either does
+        # Did the incoming layer itself carry the flag? Decided before alignment, which adds the
+        # column to an unflagged layer (all FALSE) and must not make it look retained.
+        currCarriedFlag <- inherits(currDist, "SpatVector") && "generatedThisStep" %in% names(currDist)
         flagged <- alignGeneratedThisStep(pastDist, currDist)
         pastDist <- flagged$past
         currDist <- flagged$curr
-        # A returned layer whose rows are all FALSE is a retained copy of an existing layer (the
-        # generator returns it when nothing was generated): it holds no new features, so it is not
-        # appended. The cumulative layer keeps its original rows and timestamps.
-        if (!is.null(pastDist) && inherits(currDist, "SpatVector") &&
-            "generatedThisStep" %in% names(currDist)) {
+        # An incoming layer that carries the flag with rows not TRUE is a retained copy of an existing
+        # layer (the vector generator returns it when nothing was generated): it holds no new features,
+        # so only its TRUE rows are appended and the cumulative layer keeps its original rows and
+        # timestamps. An incoming layer without the flag (e.g. the raster generator's roads) appends
+        # whole, as before.
+        if (!is.null(pastDist) && currCarriedFlag && inherits(currDist, "SpatVector")) {
           currDist <- currDist[currDist[["generatedThisStep"]][[1]] %in% TRUE, ]
           if (nrow(currDist) == 0L) currDist <- NULL
         }
