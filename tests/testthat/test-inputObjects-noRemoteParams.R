@@ -31,6 +31,7 @@ inputObjectsEnv <- function(modPath) {
   env$dataPath <- function(sim) tempdir()
   env$currentModule <- function(sim) "anthroDisturbance_Generator"
   env$modulePath <- function(sim) modPath
+  env$P <- function(sim) list(useRoadsPackage = FALSE, maskWaterAndMountainsFromLines = FALSE)
   env$suppliedElsewhere <- function(object, sim, ...) object != "disturbanceParameters"
   env
 }
@@ -60,7 +61,7 @@ test_that(".inputObjects reads the local paramsGeneral.csv when it exists, offli
   offlineBoundary(calls)
   env <- inputObjectsEnv(modPath)
   sim <- list2env(list())
-  try(env$.inputObjects(sim), silent = TRUE)   # later steps need a full sim; only the parameter step matters
+  expect_no_error(env$.inputObjects(sim))
   expect_s3_class(sim$disturbanceParameters, "data.table")
   expect_equal(nrow(sim$disturbanceParameters), 11L)
   expect_null(calls$files)
@@ -77,9 +78,10 @@ test_that(".inputObjects finds the module when modulePath() holds several paths"
   offlineBoundary(calls)
   env <- inputObjectsEnv(c(empty, modPath))
   sim <- list2env(list())
-  try(env$.inputObjects(sim), silent = TRUE)
+  expect_no_error(env$.inputObjects(sim))
   expect_s3_class(sim$disturbanceParameters, "data.table")
   expect_equal(nrow(sim$disturbanceParameters), 11L)
+  expect_null(calls$files)
 })
 
 test_that("the default parameter table loads exactly as the old dget() table did (types, NAs, empty strings)", {
@@ -133,7 +135,8 @@ test_that(".inputObjects reads the CSV of the active module copy, never of a lat
   }
   file.copy(testthat::test_path("..", "..", "data", "paramsGeneral.csv"),
             file.path(stale, "anthroDisturbance_Generator", "data"))   # only the second copy has a CSV
-  env <- inputObjectsEnv(c(active, stale), new.env())
+  calls <- new.env(); offlineBoundary(calls)
+  env <- inputObjectsEnv(c(active, stale))
   err <- tryCatch(env$.inputObjects(list2env(list())), error = function(e) e)
   expect_s3_class(err, "error")
   expect_match(conditionMessage(err), file.path(active, "anthroDisturbance_Generator", "data"), fixed = TRUE)

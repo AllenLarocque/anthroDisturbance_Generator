@@ -453,10 +453,14 @@ defineModule(sim, list(
 doEvent.anthroDisturbance_Generator = function(sim, eventTime, eventType) {
   # Reproducible randomness: seed from the base seed and the simulation year (see parameter .baseSeed).
   # NA (the default) opts out: no seeding and no log. The seed of every event is logged in sim$generatorSeeds.
-  if (!is.na(P(sim)$.baseSeed)) {
-    if (identical(eventType, "init")) checkBaseSeed(P(sim)$.baseSeed, start(sim), end(sim))
-    checkBaseSeed(P(sim)$.baseSeed, time(sim), time(sim))
-    eventSeed <- as.integer(P(sim)$.baseSeed * 1000 + time(sim))
+  baseSeed <- P(sim)$.baseSeed
+  if (!(length(baseSeed) == 1L && is.na(baseSeed) && !is.nan(baseSeed))) {   # only a scalar NA opts out
+    if (identical(eventType, "init")) {
+      checkBaseSeed(baseSeed, baseSeedSchedule(start(sim), end(sim), P(sim)$runInterval,
+                                               P(sim)$.plotInitialTime, P(sim)$.plotInterval))
+    }
+    checkBaseSeed(baseSeed, time(sim))
+    eventSeed <- as.integer(baseSeed * 1000 + time(sim))
     set.seed(eventSeed)
     sim$generatorSeeds <- data.table::rbindlist(list(
       sim$generatorSeeds,

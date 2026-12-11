@@ -20,12 +20,12 @@ skip_unless_module_dir <- function() {
                     "run from a directory named after the module (SpaDES modulePath)")
 }
 
-seedSimArgs <- function(baseSeed, start = 2020, end = 2021) {
+seedSimArgs <- function(baseSeed, start = 2020, end = 2021, extraParams = list()) {
   distList <- createDisturbanceList()
   list(times = list(start = start, end = end),
-       params = list(anthroDisturbance_Generator = list(.baseSeed = baseSeed, runInterval = 1,
-                                                        saveInitialDisturbances = FALSE,
-                                                        saveCurrentDisturbances = FALSE)),
+       params = list(anthroDisturbance_Generator = utils::modifyList(
+         list(.baseSeed = baseSeed, runInterval = 1, saveInitialDisturbances = FALSE,
+              saveCurrentDisturbances = FALSE), extraParams)),
        modules = "anthroDisturbance_Generator",
        paths = list(modulePath = dirname(seedSimRoot()), inputPath = tempdir(), outputPath = tempdir()),
        objects = list(studyArea = sa, rasterToMatch = r,
@@ -45,13 +45,22 @@ runSeedSim <- function(baseSeed, ...) {
 # ---- validation ------------------------------------------------------------------------------------
 
 test_that("checkBaseSeed accepts whole seeds >= 1 that fit, and names .baseSeed when it refuses", {
-  expect_true(checkBaseSeed(5, 2020, 2021))
-  expect_true(checkBaseSeed(2147481, 2020, 2021))                      # largest that fits at t = 2021
-  for (bad in list(0, -1, 1.5, 3e6, 2147482, NaN, Inf, "a", c(1, 2))) {
-    expect_error(checkBaseSeed(bad, 2020, 2021), "\\.baseSeed", info = format(bad))
+  expect_true(checkBaseSeed(5, c(2020, 2021)))
+  expect_true(checkBaseSeed(2147481, c(2020, 2021)))                   # largest that fits at t = 2021
+  for (bad in list(0, -1, 1.5, 3e6, 2147482, NaN, NA_real_, Inf, "a", c(1, 2))) {
+    expect_error(checkBaseSeed(bad, c(2020, 2021)), "\\.baseSeed", info = format(bad))
   }
-  expect_error(checkBaseSeed(5, 2020, 2021.5), "whole numbers")
-  expect_error(checkBaseSeed(5, 2020.5, 2021), "whole numbers")
+  expect_error(checkBaseSeed(5, c(2020, 2020.5, 2021)), "whole number.*2020.5")
+  expect_error(checkBaseSeed(5, c(2020, NA)), "whole number")
+  expect_error(checkBaseSeed(5, -3e9), "integer range")           # a very negative time cannot give an integer seed
+})
+
+test_that("baseSeedSchedule lists the generator and plot times that fall in the window", {
+  expect_equal(baseSeedSchedule(2020, 2022, runInterval = 1, plotInitialTime = 2020, plotInterval = NA), 2020:2022)
+  expect_equal(baseSeedSchedule(2020, 2021, runInterval = 0.5, plotInitialTime = NA, plotInterval = NA), c(2020, 2020.5, 2021))
+  expect_true(2020.5 %in% baseSeedSchedule(2020, 2021, runInterval = 1, plotInitialTime = 2020.5, plotInterval = NA))
+  expect_true(2020.25 %in% baseSeedSchedule(2020, 2021, runInterval = 1, plotInitialTime = 2020, plotInterval = 0.25))
+  expect_equal(baseSeedSchedule(2020, 2030, runInterval = 10, plotInitialTime = 2020, plotInterval = NA), c(2020, 2030))
 })
 
 test_that("an invalid .baseSeed stops the run at init, naming the parameter", {
@@ -59,6 +68,25 @@ test_that("an invalid .baseSeed stops the run at init, naming the parameter", {
   for (bad in c(0, -1, 1.5, 3e6)) {
     expect_error(runSeedSim(bad), "\\.baseSeed", info = format(bad))
   }
+})
+
+test_that("NaN is an invalid seed, not an opt-out; only NA opts out", {
+  skip_unless_module_dir(); local_restore_search_path_seed()
+  expect_error(runSeedSim(NaN), "\\.baseSeed")
+})
+
+test_that("a fractional event schedule is refused at init, before anything is generated", {
+  skip_unless_module_dir(); local_restore_search_path_seed()
+  msgs <- character(0)
+  collect <- function(extra) withCallingHandlers(
+    expect_error(suppressWarnings(SpaDES.core::spades(do.call(SpaDES.core::simInit, seedSimArgs(5, extraParams = extra)))),
+                 "whole"),
+    message = function(m) { msgs <<- c(msgs, conditionMessage(m)); invokeRestart("muffleMessage") })
+  collect(list(runInterval = 0.5))                                   # whole endpoints, half-year schedule
+  collect(list(.plotInitialTime = 2020.5))
+  collect(list(.plotInterval = 0.25, .plotInitialTime = 2020))
+  expect_gt(length(msgs), 0L)                                        # the handler saw the run
+  expect_false(any(grepl("anthrD:(calculatingSize|calculatingRate|generatingDisturbances)", msgs)))
 })
 
 test_that(".baseSeed = NA runs and writes no seed log", {
