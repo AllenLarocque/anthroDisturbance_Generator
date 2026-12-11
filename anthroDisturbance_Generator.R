@@ -875,9 +875,10 @@ doEvent.anthroDisturbance_Generator = function(sim, eventTime, eventType) {
     if (file.exists(localParam)) {
       sim$disturbanceParameters <- data.table(dget(file = localParam))
     } else {
-      sim$disturbanceParameters <- data.table(dget(file = paste0("https://raw.githubusercontent.com",
-                                                                 "/tati-micheletti/anthroDisturbance_Generator",
-                                                                 "/refs/heads/main/data/paramsGeneral.txt")))
+      # Never fetch (and evaluate) code from the network at run time
+      stop("disturbanceParameters was not supplied and the default parameter file '", localParam,
+           "' does not exist. Supply `disturbanceParameters` (e.g., via another module or `objects`) ",
+           "or provide the file at that path.", call. = FALSE)
     }
     # Example Disturbance Parameters for the whole NT1
     # sim$disturbanceParameters <- prepInputs(url = extractURL("disturbanceParameters"),
