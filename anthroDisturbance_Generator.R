@@ -46,7 +46,11 @@ defineModule(sim, list(
     defineParameter(".baseSeed", "numeric", NA, NA, NA,
                     paste0("If not NA, the random number generator is re-seeded at the start of every event ",
                            "with .baseSeed * 1000 + the current simulation year. This makes a run exactly ",
-                           "reproducible, independently of caching or of what was computed earlier.")),
+                           "reproducible, independently of caching or of what was computed earlier. ",
+                           "NA (default) switches this off. When set, it must be a whole number >= 1 ",
+                           "such that .baseSeed * 1000 + the last simulation time does not exceed ",
+                           ".Machine$integer.max (checked at init). Each seed used is logged in ",
+                           "sim$generatorSeeds.")),
     defineParameter(".useCache", "logical", FALSE, NA, NA,
                     "Should caching of events or module be used?"),
     defineParameter("runInterval", "numeric", 10, NA, NA,
@@ -432,6 +436,9 @@ defineModule(sim, list(
                   desc = paste0("Updated list (general category) of lists (specific ",
                                 "class) of disturbances and the potential needed for ",
                                 "generating disturbances. ")),
+    createsOutput(objectName = "generatorSeeds", objectClass = "data.table",
+                  desc = paste0("One row (time, eventType, seed) per event that re-seeded the random number ",
+                                "generator. Only created when `.baseSeed` is not NA.")),
     createsOutput(objectName = "currentDisturbanceLayer", objectClass = "list", 
                   desc = paste0("List (per year) of rasters with all current disturbances.",
                                 "Can be used  for other purposes but was created to filter potential",
@@ -444,8 +451,17 @@ defineModule(sim, list(
 #   - type `init` is required for initialization
 
 doEvent.anthroDisturbance_Generator = function(sim, eventTime, eventType) {
-  # Reproducible randomness: seed from the base seed and the simulation year (see parameter .baseSeed)
-  if (!is.na(P(sim)$.baseSeed)) set.seed(as.integer(P(sim)$.baseSeed * 1000 + time(sim)))
+  # Reproducible randomness: seed from the base seed and the simulation year (see parameter .baseSeed).
+  # NA (the default) opts out: no seeding and no log. The seed of every event is logged in sim$generatorSeeds.
+  if (!is.na(P(sim)$.baseSeed)) {
+    if (identical(eventType, "init")) checkBaseSeed(P(sim)$.baseSeed, start(sim), end(sim))
+    checkBaseSeed(P(sim)$.baseSeed, time(sim), time(sim))
+    eventSeed <- as.integer(P(sim)$.baseSeed * 1000 + time(sim))
+    set.seed(eventSeed)
+    sim$generatorSeeds <- data.table::rbindlist(list(
+      sim$generatorSeeds,
+      data.table::data.table(time = as.numeric(time(sim)), eventType = eventType, seed = eventSeed)))
+  }
   switch(
     eventType,
     init = {

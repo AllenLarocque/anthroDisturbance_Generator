@@ -16,22 +16,27 @@ test_that("replaceListFast stops, instead of entering browser(), when the update
   )
 })
 
-test_that("no live browser() call remains in the module code", {
+test_that("the scanner finds browser() and base::browser(), including nested in a call", {
+  hits <- function(code) findBrowserCalls(parse(text = code, keep.source = FALSE))
+  expect_equal(hits("browser()"), 1L)
+  expect_equal(hits("f(base::browser())"), 1L)
+  expect_equal(hits("g <- function(x) { if (x) h(i(browser())) }"), 1L)
+  expect_equal(hits("function() base::browser()"), 1L)
+  expect_equal(hits("browser(); base::browser()"), 2L)
+  expect_equal(hits("x$browser; browserInfo(); y <- 'browser()'; # browser()\nz <- 1"), 0L)
+  # the original scan (head of call == symbol `browser`) misses the qualified form
+  original <- function(e) is.call(e) && identical(e[[1]], as.name("browser"))
+  expect_false(original(quote(base::browser())))
+})
+
+test_that("no live browser() or base::browser() call remains in the module code (R/ scanned recursively)", {
   testthat::skip_on_cran()
   root <- normalizePath(testthat::test_path("..", ".."), mustWork = TRUE)
-  files <- c(list.files(file.path(root, "R"), pattern = "[.][Rr]$", full.names = TRUE),
+  files <- c(list.files(file.path(root, "R"), pattern = "[.][Rr]$", full.names = TRUE, recursive = TRUE),
              file.path(root, "anthroDisturbance_Generator.R"))
   live <- unlist(lapply(files, function(f) {
-    exprs <- parse(f, keep.source = TRUE)        # comments are not code, so they are not found
-    hits <- character()
-    walk <- function(e) {
-      if (is.call(e)) {
-        if (identical(e[[1]], as.name("browser"))) hits <<- c(hits, "browser()")
-        for (a in as.list(e)) if (!missing(a)) walk(a)
-      } else if (is.pairlist(e)) for (a in as.list(e)) if (!missing(a)) walk(a)
-    }
-    for (e in exprs) walk(e)
-    if (length(hits)) paste0(basename(f), ": ", length(hits), " live browser() call(s)")
+    n <- findBrowserCalls(parse(f, keep.source = FALSE))
+    if (n) paste0(basename(f), ": ", n, " live browser() call(s)")
   }))
   expect_length(live, 0)
 })

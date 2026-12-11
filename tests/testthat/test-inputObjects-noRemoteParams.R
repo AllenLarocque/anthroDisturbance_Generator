@@ -1,9 +1,26 @@
 # .inputObjects() must never evaluate code fetched from the network. When disturbanceParameters is not
 # supplied and data/paramsGeneral.csv is missing, it has to stop with a message that names the expected path.
-# The helpers .inputObjects() calls are mocked in a private environment: dget() reports (and fails on) any
-# http(s) argument instead of fetching it, so this test cannot reach the network even against unfixed code.
+# The test runs inside an offline boundary: base::dget() and utils::download.file() are mocked to record the call
+# and fail, and the proxy variables point at an unroutable local port, so nothing can reach the network even
+# against unfixed code. The default table is data (data/paramsGeneral.csv, since 27a), so dget() is never called.
 
-inputObjectsEnv <- function(modPath, dgetCalls) {
+offlineBoundary <- function(calls, envir = parent.frame()) {
+  withr::local_envvar(c(http_proxy = "http://127.0.0.1:9", https_proxy = "http://127.0.0.1:9"), .local_envir = envir)
+  testthat::local_mocked_bindings(
+    dget = function(file, ...) {
+      calls$files <- c(calls$files, file)
+      stop("TEST GUARD: dget() must not be called (", file, ")", call. = FALSE)
+    },
+    .package = "base", .env = envir)
+  testthat::local_mocked_bindings(
+    download.file = function(url, ...) {
+      calls$files <- c(calls$files, url)
+      stop("TEST GUARD: download.file() must not be called (", url, ")", call. = FALSE)
+    },
+    .package = "utils", .env = envir)
+}
+
+inputObjectsEnv <- function(modPath) {
   env <- new.env(parent = globalenv())
   modFile <- testthat::test_path("..", "..", "anthroDisturbance_Generator.R")
   for (e in parse(modFile, keep.source = FALSE)) {
@@ -15,40 +32,38 @@ inputObjectsEnv <- function(modPath, dgetCalls) {
   env$currentModule <- function(sim) "anthroDisturbance_Generator"
   env$modulePath <- function(sim) modPath
   env$suppliedElsewhere <- function(object, sim, ...) object != "disturbanceParameters"
-  env$dget <- function(file, ...) {
-    dgetCalls$files <- c(dgetCalls$files, file)
-    if (grepl("^https?://", file)) stop("TEST GUARD: dget() called with a URL: ", file, call. = FALSE)
-    base::dget(file, ...)
-  }
   env
 }
 
-test_that(".inputObjects stops, without any dget() on a URL, when paramsGeneral.csv is missing", {
+test_that(".inputObjects stops, without any dget() or download, when paramsGeneral.csv is missing", {
   testthat::skip_on_cran()
   modPath <- withr::local_tempdir()   # no anthroDisturbance_Generator/data/paramsGeneral.csv under it
   calls <- new.env()
-  env <- inputObjectsEnv(modPath, calls)
+  offlineBoundary(calls)
+  env <- inputObjectsEnv(modPath)
   expected <- file.path(modPath, "anthroDisturbance_Generator", "data", "paramsGeneral.csv")
   err <- tryCatch(env$.inputObjects(list2env(list())), error = function(e) e)
   expect_s3_class(err, "error")
   expect_false(grepl("TEST GUARD", conditionMessage(err), fixed = TRUE))
   expect_match(conditionMessage(err), expected, fixed = TRUE)
   expect_match(conditionMessage(err), "disturbanceParameters", fixed = TRUE)
-  expect_false(any(grepl("^https?://", calls$files)))
+  expect_null(calls$files)
 })
 
-test_that(".inputObjects still reads the local paramsGeneral.csv when it exists", {
+test_that(".inputObjects reads the local paramsGeneral.csv when it exists, offline and without dget()", {
   testthat::skip_on_cran()
   modPath <- withr::local_tempdir()
   dataDir <- file.path(modPath, "anthroDisturbance_Generator", "data")
   dir.create(dataDir, recursive = TRUE)
   file.copy(testthat::test_path("..", "..", "data", "paramsGeneral.csv"), dataDir)
   calls <- new.env()
-  env <- inputObjectsEnv(modPath, calls)
+  offlineBoundary(calls)
+  env <- inputObjectsEnv(modPath)
   sim <- list2env(list())
   try(env$.inputObjects(sim), silent = TRUE)   # later steps need a full sim; only the parameter step matters
   expect_s3_class(sim$disturbanceParameters, "data.table")
-  expect_false(any(grepl("^https?://", calls$files)))
+  expect_equal(nrow(sim$disturbanceParameters), 11L)
+  expect_null(calls$files)
 })
 
 test_that(".inputObjects finds the module when modulePath() holds several paths", {
@@ -58,7 +73,9 @@ test_that(".inputObjects finds the module when modulePath() holds several paths"
   dataDir <- file.path(modPath, "anthroDisturbance_Generator", "data")
   dir.create(dataDir, recursive = TRUE)
   file.copy(testthat::test_path("..", "..", "data", "paramsGeneral.csv"), dataDir)
-  env <- inputObjectsEnv(c(empty, modPath), new.env())
+  calls <- new.env()
+  offlineBoundary(calls)
+  env <- inputObjectsEnv(c(empty, modPath))
   sim <- list2env(list())
   try(env$.inputObjects(sim), silent = TRUE)
   expect_s3_class(sim$disturbanceParameters, "data.table")
