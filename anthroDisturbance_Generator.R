@@ -871,12 +871,8 @@ doEvent.anthroDisturbance_Generator = function(sim, eventTime, eventType) {
   }
   
   if (!suppliedElsewhere(object = "disturbanceParameters", sim = sim)) {
-    # modulePath() can hold several paths. Use the module copy that is loaded: the first path whose
-    # module folder holds the module file (else the first existing folder), and only its CSV.
-    modDirs <- file.path(modulePath(sim), currentModule(sim))
-    isActive <- file.exists(file.path(modDirs, paste0(currentModule(sim), ".R")))
-    activeDir <- if (any(isActive)) modDirs[isActive][1L] else if (any(dir.exists(modDirs))) modDirs[dir.exists(modDirs)][1L] else modDirs[1L]
-    candidates <- file.path(activeDir, "data", "paramsGeneral.csv")
+    # dataPath(sim) is the data folder of the loaded module copy (SpaDES resolves modulePath() per module)
+    candidates <- file.path(dPath, "paramsGeneral.csv")
     localParam <- candidates[file.exists(candidates)]
     if (length(localParam) >= 1L) {
       sim$disturbanceParameters <- readDisturbanceParametersCsv(localParam[[1L]])
