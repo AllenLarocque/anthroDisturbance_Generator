@@ -1,0 +1,12 @@
+"dataName","dataClass","disturbanceType","disturbanceRate","disturbanceSize","disturbanceOrigin","disturbanceEnd","disturbanceInterval","resolutionVector"
+"Energy","potentialPowerLines","Connecting",NA,NA,"windTurbines","powerLines",10,15
+"settlements","potentialSettlements","Enlarging",NA,NA,"settlements","",10,15
+"oilGas","potentialPipeline","Connecting",NA,NA,"oilGas","pipeline",10,15
+"roads","potentialRoads","Connecting",NA,NA,"cutblocks","roads",10,15
+"roads","potentialRoads","Connecting",NA,NA,"windTurbines","roads",10,15
+"roads","potentialRoads","Connecting",NA,NA,"oilGas","roads",10,15
+"roads","potentialRoads","Connecting",NA,NA,"mining","roads",10,15
+"oilGas","potentialOilGas","Generating",NA,NA,"oilGas","",10,15
+"oilGas","potentialSeismicLines","Generating",NA,NA,"seismicLines","",10,15
+"mining","potentialMining","Generating",NA,NA,"mining","",10,15
+"forestry","potentialCutblocks","Generating",NA,NA,"cutblocks","",10,15

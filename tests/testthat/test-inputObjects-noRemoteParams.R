@@ -1,5 +1,5 @@
 # .inputObjects() must never evaluate code fetched from the network. When disturbanceParameters is not
-# supplied and data/paramsGeneral.txt is missing, it has to stop with a message that names the expected path.
+# supplied and data/paramsGeneral.csv is missing, it has to stop with a message that names the expected path.
 # The helpers .inputObjects() calls are mocked in a private environment: dget() reports (and fails on) any
 # http(s) argument instead of fetching it, so this test cannot reach the network even against unfixed code.
 
@@ -23,12 +23,12 @@ inputObjectsEnv <- function(modPath, dgetCalls) {
   env
 }
 
-test_that(".inputObjects stops, without any dget() on a URL, when paramsGeneral.txt is missing", {
+test_that(".inputObjects stops, without any dget() on a URL, when paramsGeneral.csv is missing", {
   testthat::skip_on_cran()
-  modPath <- withr::local_tempdir()   # no anthroDisturbance_Generator/data/paramsGeneral.txt under it
+  modPath <- withr::local_tempdir()   # no anthroDisturbance_Generator/data/paramsGeneral.csv under it
   calls <- new.env()
   env <- inputObjectsEnv(modPath, calls)
-  expected <- file.path(modPath, "anthroDisturbance_Generator", "data", "paramsGeneral.txt")
+  expected <- file.path(modPath, "anthroDisturbance_Generator", "data", "paramsGeneral.csv")
   err <- tryCatch(env$.inputObjects(list2env(list())), error = function(e) e)
   expect_s3_class(err, "error")
   expect_false(grepl("TEST GUARD", conditionMessage(err), fixed = TRUE))
@@ -37,16 +37,61 @@ test_that(".inputObjects stops, without any dget() on a URL, when paramsGeneral.
   expect_false(any(grepl("^https?://", calls$files)))
 })
 
-test_that(".inputObjects still reads the local paramsGeneral.txt when it exists", {
+test_that(".inputObjects still reads the local paramsGeneral.csv when it exists", {
   testthat::skip_on_cran()
   modPath <- withr::local_tempdir()
   dataDir <- file.path(modPath, "anthroDisturbance_Generator", "data")
   dir.create(dataDir, recursive = TRUE)
-  file.copy(testthat::test_path("..", "..", "data", "paramsGeneral.txt"), dataDir)
+  file.copy(testthat::test_path("..", "..", "data", "paramsGeneral.csv"), dataDir)
   calls <- new.env()
   env <- inputObjectsEnv(modPath, calls)
   sim <- list2env(list())
   try(env$.inputObjects(sim), silent = TRUE)   # later steps need a full sim; only the parameter step matters
   expect_s3_class(sim$disturbanceParameters, "data.table")
   expect_false(any(grepl("^https?://", calls$files)))
+})
+
+test_that(".inputObjects finds the module when modulePath() holds several paths", {
+  testthat::skip_on_cran()
+  empty <- withr::local_tempdir()
+  modPath <- withr::local_tempdir()
+  dataDir <- file.path(modPath, "anthroDisturbance_Generator", "data")
+  dir.create(dataDir, recursive = TRUE)
+  file.copy(testthat::test_path("..", "..", "data", "paramsGeneral.csv"), dataDir)
+  env <- inputObjectsEnv(c(empty, modPath), new.env())
+  sim <- list2env(list())
+  try(env$.inputObjects(sim), silent = TRUE)
+  expect_s3_class(sim$disturbanceParameters, "data.table")
+  expect_equal(nrow(sim$disturbanceParameters), 11L)
+})
+
+test_that("the default parameter table loads exactly as the old dget() table did (types, NAs, empty strings)", {
+  # The table paramsGeneral.txt held before the CSV migration, verbatim.
+  old <- structure(list(dataName = c("Energy", "settlements", "oilGas",
+    "roads", "roads", "roads", "roads", "oilGas", "oilGas", "mining", "forestry"),
+    dataClass = c("potentialPowerLines", "potentialSettlements", "potentialPipeline", "potentialRoads",
+                  "potentialRoads", "potentialRoads", "potentialRoads", "potentialOilGas",
+                  "potentialSeismicLines", "potentialMining", "potentialCutblocks"),
+    disturbanceType = c("Connecting", "Enlarging", "Connecting", "Connecting", "Connecting", "Connecting",
+                        "Connecting", "Generating", "Generating", "Generating", "Generating"),
+    disturbanceRate = c(NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA),
+    disturbanceSize = rep(NA_character_, 11),
+    disturbanceOrigin = c("windTurbines", "settlements", "oilGas", "cutblocks", "windTurbines", "oilGas",
+                          "mining", "oilGas", "seismicLines", "mining", "cutblocks"),
+    disturbanceEnd = c("powerLines", "", "pipeline", "roads", "roads", "roads", "roads", "", "", "", ""),
+    disturbanceInterval = rep(10L, 11), resolutionVector = rep(15L, 11)),
+    row.names = c(NA, -11L), class = "data.frame")
+  got <- readDisturbanceParametersCsv(testthat::test_path("..", "..", "data", "paramsGeneral.csv"))
+  expect_identical(as.data.frame(got), old)
+  expect_s3_class(got, "data.table")
+  # empty strings are kept distinct from NA
+  expect_identical(got$disturbanceEnd[2], "")
+  expect_false(anyNA(got$disturbanceEnd))
+  expect_true(all(is.na(got$disturbanceSize)))
+})
+
+test_that("readDisturbanceParametersCsv evaluates nothing and rejects a table with other columns", {
+  tmp <- withr::local_tempfile(fileext = ".csv")
+  writeLines(c('"a","b"', '1,2'), tmp)
+  expect_error(readDisturbanceParametersCsv(tmp), "expected")
 })

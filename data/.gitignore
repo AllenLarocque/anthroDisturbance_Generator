@@ -6,3 +6,4 @@
 !.gitignore
 !testing/
 !testing/**
+!paramsGeneral.csv
