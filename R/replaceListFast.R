@@ -131,6 +131,14 @@ replaceListFast <- function(disturbanceList,
         flagged <- alignGeneratedThisStep(pastDist, currDist)
         pastDist <- flagged$past
         currDist <- flagged$curr
+        # A returned layer whose rows are all FALSE is a retained copy of an existing layer (the
+        # generator returns it when nothing was generated): it holds no new features, so it is not
+        # appended. The cumulative layer keeps its original rows and timestamps.
+        if (!is.null(pastDist) && inherits(currDist, "SpatVector") &&
+            "generatedThisStep" %in% names(currDist)) {
+          currDist <- currDist[currDist[["generatedThisStep"]][[1]] %in% TRUE, ]
+          if (nrow(currDist) == 0L) currDist <- NULL
+        }
         classPast <- class(pastDist)
         classCurr <- class(currDist)
         if (any(is.null(pastDist),

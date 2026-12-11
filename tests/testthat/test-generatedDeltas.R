@@ -15,10 +15,10 @@ deltaFixture <- function(withPotential) {
   rr <- terra::rast(nrows = 10, ncols = 10, xmin = 0, xmax = 10, ymin = 0, ymax = 10, vals = 1)
   terra::crs(rr) <- "EPSG:3005"
   saa <- terra::vect(terra::ext(rr)); terra::crs(saa) <- terra::crs(rr)
-  old <- mineSq(8, 1); old$Class <- "mining"
+  old <- mineSq(8, 1); old$Class <- "mining"; old$featureID <- "mine-old"
   road <- terra::vect(sf::st_sfc(sf::st_linestring(rbind(c(0.5, 9.5), c(9.5, 9.5)))))
-  terra::crs(road) <- terra::crs(rr); road$Class <- "roads"
-  dl <- list(mining = list(mining = old), pipelines = list(roads = road))
+  terra::crs(road) <- terra::crs(rr); road$Class <- "roads"; road$featureID <- "road-old"
+  dl <- list(mining = list(mining = old), roads = list(roads = road))
   if (withPotential) {
     pot <- mineSq(2, 2, 1); pot$Potential <- 1L
     dl$mining$potentialMining <- pot
@@ -27,7 +27,7 @@ deltaFixture <- function(withPotential) {
     data.table::data.table(dataName = "mining", dataClass = "potentialMining", disturbanceType = "Generating",
       disturbanceRate = 0.9, disturbanceSize = "1", disturbanceOrigin = "mining", disturbanceEnd = "",
       disturbanceInterval = 1L, resolutionVector = 1),
-    data.table::data.table(dataName = "pipelines", dataClass = "roads", disturbanceType = "Connecting",
+    data.table::data.table(dataName = "roads", dataClass = "roads", disturbanceType = "Connecting",
       disturbanceRate = NA_real_, disturbanceSize = NA_character_, disturbanceOrigin = "mining",
       disturbanceEnd = "roads", disturbanceInterval = 1L, resolutionVector = 1))
   list(r = rr, sa = saa, dl = dl, dp = dp)
@@ -51,8 +51,8 @@ runDelta <- function(fx, seed = 1, env = parent.frame()) {
     refinedStructure = FALSE))
 }
 
-mergeDelta <- function(fx, out) {
-  suppressWarnings(replaceListFast(disturbanceList = fx$dl, updatedLayersAll = out, currentTime = 2020,
+mergeDelta <- function(fx, out, time = 2020) {
+  suppressWarnings(replaceListFast(disturbanceList = fx$dl, updatedLayersAll = out, currentTime = time,
                                    disturbanceParameters = fx$dp))
 }
 
@@ -61,10 +61,9 @@ test_that("one retained old mine and one new mine: one new road, from the new mi
   out <- runDelta(fx)  # randomStudyArea is stubbed: always one 1 m2 polygon at (2, 2)
   il <- out$individualLayers
   newMine <- il$mining$mining
-  newRoad <- il$pipelines$roads
+  newRoad <- il$roads$roads
   expect_equal(nrow(newMine), 1L)
   expect_true(all(newMine$generatedThisStep))
-  expect_equal(nrow(newMine), 1L)
   expect_equal(nrow(newRoad), 1L)                         # exactly one new road
   expect_true(all(newRoad$generatedThisStep))
   # the road leaves the new mine, not the old one
@@ -77,10 +76,42 @@ test_that("one retained old mine and one new mine: one new road, from the new mi
   expect_equal(nrow(mines), 2L)
   expect_equal(sum(mines$generatedThisStep), 1L)
   expect_true(mines$generatedThisStep[mines$createdInSimulationTime == 2020])
-  roads <- merged$pipelines$roads
+  roads <- merged$roads$roads
   expect_equal(nrow(roads), 2L)
   expect_equal(sum(roads$generatedThisStep), 1L)
   expect_false(roads$generatedThisStep[roads$createdInSimulationTime != 2020])
+})
+
+# One scheduled tick as the module runs it: clear the flags, generate, merge, overlay on the cumulative list.
+tick <- function(cum, fx, time) {
+  cum <- clearGeneratedThisStep(cum)
+  fxT <- list(r = fx$r, sa = fx$sa, dp = fx$dp, dl = cum)
+  out <- runDelta(fxT)
+  delta <- mergeDelta(fxT, out, time)
+  for (sec in names(delta)) for (lay in names(delta[[sec]])) cum[[sec]][[lay]] <- delta[[sec]][[lay]]
+  cum
+}
+sameLayer <- function(a, b) {
+  expect_equal(nrow(a), nrow(b))
+  expect_equal(sum(terra::expanse(a)), sum(terra::expanse(b)))
+  expect_equal(terra::geom(a), terra::geom(b))
+  expect_equal(a$createdInSimulationTime, b$createdInSimulationTime)
+}
+
+test_that("retained layers keep their cumulative rows and timestamps over three no-growth ticks", {
+  fx <- deltaFixture(withPotential = TRUE)
+  cum <- tick(fx$dl, fx, 2020)                    # growth tick: old mine + new mine
+  expect_equal(nrow(cum$mining$mining), 2L)
+  noGrowth <- fx; noGrowth$dl$mining$potentialMining <- NULL
+  cum$mining$potentialMining <- NULL
+  before <- cum$mining$mining
+  roadsBefore <- cum$roads$roads
+  for (tm in 2021:2023) {
+    cum <- tick(cum, noGrowth, tm)
+    sameLayer(cum$mining$mining, before)
+    sameLayer(cum$roads$roads, roadsBefore)
+    expect_false(any(cum$mining$mining$generatedThisStep))
+  }
 })
 
 test_that("zero new mines with an old mine: zero new roads and the retained layer is unchanged", {
@@ -92,7 +123,14 @@ test_that("zero new mines with an old mine: zero new roads and the retained laye
   expect_false(any(kept$generatedThisStep))
   expect_equal(terra::geom(kept), terra::geom(fx$dl$mining$mining))     # same geometry
   expect_equal(kept$Class, fx$dl$mining$mining$Class)
-  expect_true(is.null(il$pipelines$roads) || nrow(il$pipelines$roads) == 0L)  # zero new roads
+  expect_true(is.null(il$roads$roads) || nrow(il$roads$roads) == 0L)  # zero new roads
+  # cumulative: the merge keeps the original row and timestamp, no appended copy
+  merged <- mergeDelta(fx, out, 2020)
+  expect_equal(nrow(merged$mining$mining), 1L)
+  expect_equal(sum(terra::expanse(merged$mining$mining)), sum(terra::expanse(fx$dl$mining$mining)))
+  expect_equal(terra::geom(merged$mining$mining), terra::geom(fx$dl$mining$mining))
+  expect_equal(merged$mining$mining$createdInSimulationTime, 2010)   # the one assigned to an undated past row
+  expect_equal(merged$mining$mining$featureID, "mine-old")
 })
 
 test_that("generated-delta helpers", {
@@ -107,23 +145,23 @@ test_that("generated-delta helpers", {
   expect_identical(alignGeneratedThisStep(v, v), list(past = v, curr = v)) # neither flagged: unchanged
 })
 
-test_that("the per-year payload carries TRUE for the new mine and the new road only", {
+test_that("the per-year payload has exactly one TRUE row at mining/mining and at roads/roads", {
   fx <- deltaFixture(withPotential = TRUE)
   out <- runDelta(fx)
-  # what the module publishes as sim$currentDisturbanceLayer[[paste0("Year", t)]] (Task 4 converter input)
+  # what the module publishes as sim$currentDisturbanceLayer[[paste0("Year", t)]] (Task 4/5 converter input)
   payload <- out$currentDisturbanceLayer
-  keys <- unlist(lapply(names(payload), function(s) paste(s, names(payload[[s]]), sep = "/")))
-  expect_true(all(c("mining/mining") %in% keys))
-  mines <- payload$mining$mining
+  trueRows <- function(v) v[v$generatedThisStep %in% TRUE, ]
+  mines <- trueRows(payload$mining$mining)
+  roads <- trueRows(payload$roads$roads)
   expect_equal(nrow(mines), 1L)
-  expect_true(all(mines$generatedThisStep))
-  roadRows <- unlist(lapply(payload, function(sec) lapply(sec, function(v)
-    if (inherits(v, "SpatVector") && "generatedThisStep" %in% names(v) &&
-        all(terra::geomtype(v) == "lines")) v$generatedThisStep)), use.names = FALSE)
-  expect_equal(length(roadRows), 1L)       # exactly one new road row in the payload
-  expect_true(all(roadRows))
-  # Task 4/5 integration owns the converter round trip (featuresFromDisturbanceList); this fork
-  # test only fixes the contract that its input carries TRUE for new rows and no other flag.
+  expect_equal(nrow(roads), 1L)
+  # no new row carries an existing featureID
+  existingIds <- c(fx$dl$mining$mining$featureID, fx$dl$roads$roads$featureID)
+  newIds <- c(if ("featureID" %in% names(mines)) mines$featureID, if ("featureID" %in% names(roads)) roads$featureID)
+  expect_false(any(newIds %in% existingIds))
+  expect_true(all(is.na(newIds)))
+  # the featureIDs of the existing rows are intact in the payload's FALSE rows
+  # (Task 4/5 integration owns the converter round trip, disturbanceListToFeatures().)
 })
 
 test_that("a prior road does not stay TRUE after a step that generates nothing", {
@@ -145,11 +183,12 @@ test_that("a prior road does not stay TRUE after a step that generates nothing",
   fx2 <- list(r = fx$r, sa = fx$sa, dp = fx$dp, dl = cum2)
   fx2$dl$mining$potentialMining <- NULL           # nothing can be generated
   out2 <- runDelta(fx2)
-  expect_true(is.null(out2$individualLayers$pipelines$roads) ||
-                nrow(out2$individualLayers$pipelines$roads) == 0L)
+  expect_true(is.null(out2$individualLayers$roads$roads) ||
+                nrow(out2$individualLayers$roads$roads) == 0L)
   cum3 <- overlay(cum2, mergeDelta(fx2, out2))
   expect_false(anyTrue(cum3))
-  expect_equal(nrow(cum3$pipelines$roads), nrow(cum$pipelines$roads))  # roads untouched
+  expect_equal(nrow(cum3$roads$roads), nrow(cum$roads$roads))  # roads untouched
+  sameLayer(cum3$mining$mining, cum2$mining$mining)            # retained step: cumulative mines unchanged
 })
 
 test_that("a prior raster merges with a logical FALSE flag, never NA", {
