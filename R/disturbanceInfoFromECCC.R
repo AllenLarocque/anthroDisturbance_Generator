@@ -343,8 +343,8 @@ disturbanceInfoFromECCC <- function(studyArea,
       }
       
     }, error = function(e){
-      print("Error in getting disturbance data. Debug!")
-      browser()
+      stop("disturbanceInfoFromECCC: error in getting disturbance data (checking for reducing ",
+           "disturbances): ", conditionMessage(e), call. = FALSE)
     })
     # ttDistubanceRate: total disturbance proportion across the studyArea per year
     ttDisturbanceRate <- sum(proportionTable[["proportionAreaSqKmChangedPerYear"]])
