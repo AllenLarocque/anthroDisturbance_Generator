@@ -4,6 +4,8 @@ replaceListFast <- function(disturbanceList,
                             disturbanceParameters) {
   
   updatedLayers <- updatedLayersAll$individualLayers
+  # A layer without a sector name would be dropped by the matching below
+  checkOuterKeys(updatedLayers, "replaceListFast (updatedLayersAll$individualLayers)")
   correctMatching <- match(names(updatedLayers), names(disturbanceList))
   cleanedNames <- names(disturbanceList)[unique(sort(correctMatching))]
   externalLays <- lapply(unique(sort(correctMatching)), function(INDEX) {
@@ -64,6 +66,8 @@ replaceListFast <- function(disturbanceList,
         stop("replaceListFast: names(upToDate) for SECTOR = ", Sector, " is NULL. The updated layers ",
              "of a sector must be named; cannot merge them with the current disturbances.", call. = FALSE)
       }
+      # Repeated sector entries are combined here: their class names must be complete and unique
+      checkClassKeys(names(upToDate), Sector)
       internalLays <- lapply(names(upToDate), function(layName) {
         # Updated disturbances
         currDist <- upToDate[[layName]]
