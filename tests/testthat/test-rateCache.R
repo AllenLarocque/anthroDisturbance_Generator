@@ -146,7 +146,7 @@ rcRun <- function(dir, identity, calls, branch, aggregate = FALSE, fail = FALSE)
     aggregateSameDisturbances = aggregate, archiveNEW = "new.zip", targetFileNEW = c("lines2015.shp", "polys2015.shp"),
     urlNEW = "https://example.invalid/new.zip", archiveOLD = "old.zip",
     targetFileOLD = c("linesOld.shp", "polysOld.shp"), urlOLD = "https://example.invalid/old.zip",
-    inputIdentity = identity))
+    inputIdentity = identity)))
 }
 
 for (branch in c("changed", "proportion")) local({
