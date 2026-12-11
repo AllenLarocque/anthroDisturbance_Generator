@@ -103,7 +103,7 @@ rateInputIdentity <- function(urlNEW, urlOLD, archiveNEW, archiveOLD, targetFile
   nz <- function(x) if (length(x) == 0L || all(is.na(x))) "none" else paste(x, collapse = "|")
   c(urlNEW = nz(urlNEW), urlOLD = nz(urlOLD), archiveNEW = nz(archiveNEW), archiveOLD = nz(archiveOLD),
     sums,
-    template = digest::digest(list(spatDigest(RTM), if (inherits(RTM, "SpatRaster")) terra::values(RTM, mat = FALSE))),
+    template = digest::digest(list(spatDigest(RTM), if (inherits(RTM, "SpatRaster") && terra::hasValues(RTM)) terra::values(RTM, mat = FALSE))),
     buffered = as.character(isTRUE(disturbanceRateRelatesToBufferedArea)),
     maskLines = as.character(isTRUE(maskOutLinesFromPolys)),
     classMapping = digest::digest(as.data.frame(disturbanceDT)),

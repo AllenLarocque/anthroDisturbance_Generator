@@ -90,6 +90,15 @@ test_that("rateInputIdentity needs the exact prepared target, not a same-stem si
   expect_false(identical(id1, rcIdentity(d2, tf2)))
 })
 
+test_that("a template without cell values contributes its geometry and builds the key without a warning", {
+  d <- withr::local_tempdir(); tf <- rcPrepared(d)
+  empty <- terra::rast(nrows = 3, ncols = 3, xmin = 0, xmax = 1, ymin = 0, ymax = 1, crs = "EPSG:4326")
+  expect_false(terra::hasValues(empty))
+  expect_no_warning(id <- rcIdentity(d, tf, RTM = empty))
+  expect_true(validRateIdentity(id))
+  expect_false(identical(id, rcIdentity(d, tf)))      # geometry still distinguishes it
+})
+
 test_that("validRateIdentity needs the full schema with unique, non-missing names", {
   d <- withr::local_tempdir(); tf <- rcPrepared(d); id <- rcIdentity(d, tf)
   expect_true(validRateIdentity(id))
