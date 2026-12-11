@@ -871,13 +871,20 @@ doEvent.anthroDisturbance_Generator = function(sim, eventTime, eventType) {
   }
   
   if (!suppliedElsewhere(object = "disturbanceParameters", sim = sim)) {
-    localParam <- file.path(modulePath(sim), currentModule(sim), "data", "paramsGeneral.txt")
-    if (file.exists(localParam)) {
-      sim$disturbanceParameters <- data.table(dget(file = localParam))
+    # modulePath() can hold several paths. Use the module copy that is loaded: the first path whose
+    # module folder holds the module file (else the first existing folder), and only its CSV.
+    modDirs <- file.path(modulePath(sim), currentModule(sim))
+    isActive <- file.exists(file.path(modDirs, paste0(currentModule(sim), ".R")))
+    activeDir <- if (any(isActive)) modDirs[isActive][1L] else if (any(dir.exists(modDirs))) modDirs[dir.exists(modDirs)][1L] else modDirs[1L]
+    candidates <- file.path(activeDir, "data", "paramsGeneral.csv")
+    localParam <- candidates[file.exists(candidates)]
+    if (length(localParam) >= 1L) {
+      sim$disturbanceParameters <- readDisturbanceParametersCsv(localParam[[1L]])
     } else {
       # Never fetch (and evaluate) code from the network at run time
-      stop("disturbanceParameters was not supplied and the default parameter file '", localParam,
-           "' does not exist. Supply `disturbanceParameters` (e.g., via another module or `objects`) ",
+      stop("disturbanceParameters was not supplied and the default parameter file was not found at ",
+           paste0("'", candidates, "'", collapse = " or "),
+           ". Supply `disturbanceParameters` (e.g., via another module or `objects`) ",
            "or provide the file at that path.", call. = FALSE)
     }
     # Example Disturbance Parameters for the whole NT1
