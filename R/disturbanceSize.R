@@ -7,9 +7,9 @@
 #' Accepted: a finite positive number; or exactly one call to `msm::rtnorm` or `rtnorm` whose
 #' arguments are numeric literals (a unary minus is allowed), positional or named, matched
 #' with `match.call()` to the formals `n, mean, sd, lower, upper`. Names must be exact (no
-#' partial names, no unknown names, no duplicates). `n` must be 1; `n`, `mean` and `sd` are
-#' required; `mean`, `lower` and `upper` must be finite where given; `sd` must be finite and
-#' positive; omitted `lower`/`upper` keep the `msm::rtnorm` defaults (`-Inf`/`Inf`).
+#' partial names, no unknown names, no duplicates). `n` must be 1; `n` is required (omitted `mean`, `sd`, `lower`, `upper` keep the `msm::rtnorm` defaults 0, 1,
+#' -Inf, Inf); `mean`, `lower` and `upper` must be finite where given; the effective `sd` must be finite and
+#' positive; `lower` must not exceed `upper`.
 #'
 #' @param x The `disturbanceSize` entry (character or numeric, length 1).
 #' @param class Name of the disturbance class, used in error messages.
@@ -70,16 +70,20 @@ parseDisturbanceSize <- function(x, class = NA_character_) {
     bad("every argument must be a numeric literal (no calls, symbols or other expressions)")
   }
   vals <- vapply(vals, identity, numeric(1))
-  for (nm in c("n", "mean", "sd")) if (!nm %in% names(vals)) bad(paste0("argument '", nm, "' is required"))
+  if (!"n" %in% names(vals)) bad("argument 'n' is required")
+  if (!is.finite(vals[["n"]])) bad("n must be finite (and equal to 1)")
   if (vals[["n"]] != 1) bad("n must be 1")
-  if (!is.finite(vals[["mean"]])) bad("mean must be finite")
-  if (!is.finite(vals[["sd"]]) || vals[["sd"]] <= 0) bad("sd must be finite and positive")
+  # omitted mean, sd, lower, upper keep msm::rtnorm's defaults (0, 1, -Inf, Inf)
+  mean <- if ("mean" %in% names(vals)) vals[["mean"]] else 0
+  sd <- if ("sd" %in% names(vals)) vals[["sd"]] else 1
   lower <- if ("lower" %in% names(vals)) vals[["lower"]] else -Inf
   upper <- if ("upper" %in% names(vals)) vals[["upper"]] else Inf
+  if (!is.finite(mean)) bad("mean must be finite")
+  if (!is.finite(sd) || sd <= 0) bad("sd must be finite and positive")
   if ("lower" %in% names(vals) && !is.finite(lower)) bad("lower must be finite when given")
   if ("upper" %in% names(vals) && !is.finite(upper)) bad("upper must be finite when given")
-  if (!(lower < upper)) bad("lower must be smaller than upper")
-  list(type = "rtnorm", mean = vals[["mean"]], sd = vals[["sd"]], lower = lower, upper = upper)
+  if (lower > upper) bad("lower must not be larger than upper")
+  list(type = "rtnorm", mean = mean, sd = sd, lower = lower, upper = upper)
 }
 
 #' Draw one disturbance size from a parsed `disturbanceSize`

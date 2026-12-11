@@ -95,3 +95,29 @@ test_that("readDisturbanceParametersCsv evaluates nothing and rejects a table wi
   writeLines(c('"a","b"', '1,2'), tmp)
   expect_error(readDisturbanceParametersCsv(tmp), "expected")
 })
+
+test_that("fractional rates in the CSV load as numeric; an all-missing column stays logical NA", {
+  tmp <- withr::local_tempfile(fileext = ".csv")
+  tbl <- utils::read.csv(testthat::test_path("..", "..", "data", "paramsGeneral.csv"), na.strings = "NA")
+  tbl$disturbanceRate <- c(0.25, NA, 1, rep(NA, 8))
+  utils::write.csv(tbl, tmp, row.names = FALSE, na = "NA")
+  got <- readDisturbanceParametersCsv(tmp)
+  expect_type(got$disturbanceRate, "double")
+  expect_equal(got$disturbanceRate, c(0.25, NA, 1, rep(NA, 8)))
+  expect_type(readDisturbanceParametersCsv(testthat::test_path("..", "..", "data", "paramsGeneral.csv"))$disturbanceRate, "logical")
+})
+
+test_that(".inputObjects reads the CSV of the active module copy, never of a later copy on modulePath()", {
+  testthat::skip_on_cran()
+  active <- withr::local_tempdir(); stale <- withr::local_tempdir()
+  for (root in c(active, stale)) {
+    dir.create(file.path(root, "anthroDisturbance_Generator", "data"), recursive = TRUE)
+    file.create(file.path(root, "anthroDisturbance_Generator", "anthroDisturbance_Generator.R"))
+  }
+  file.copy(testthat::test_path("..", "..", "data", "paramsGeneral.csv"),
+            file.path(stale, "anthroDisturbance_Generator", "data"))   # only the second copy has a CSV
+  env <- inputObjectsEnv(c(active, stale), new.env())
+  err <- tryCatch(env$.inputObjects(list2env(list())), error = function(e) e)
+  expect_s3_class(err, "error")
+  expect_match(conditionMessage(err), file.path(active, "anthroDisturbance_Generator", "data"), fixed = TRUE)
+})

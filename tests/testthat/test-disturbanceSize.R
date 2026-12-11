@@ -22,7 +22,10 @@ rejected <- c(
   "rtnorm(1, 10, 2, 0, 5, 6)",              # too many arguments
   "rtnorm(1, 10, sd = 0)",                  # sd not positive
   "rtnorm(1, 10, 2, lower = -Inf)",         # non-finite bound
-  "rtnorm(1, 10)",                          # sd missing
+  "rtnorm(1, 10, 2, lower = 6, upper = 5)", # reversed bounds
+  "rtnorm(NA_real_, 10, 2)",                # n not finite
+  "rtnorm(NaN, 10, 2)",
+  "rtnorm(1, sd = Inf)",
   "rtnorm(1, 10, 2, lower = f())",
   "base::rtnorm(1, 10, 2)",
   "msm::rtnorm(rtnorm(1, 1, 1), 10, 2)",    # nested call
@@ -43,6 +46,17 @@ test_that("parseDisturbanceSize accepts numbers and the calculateSize() form, po
   expect_equal(parseDisturbanceSize("rtnorm(1, 10, 2)")$upper, Inf)   # omitted bounds keep msm defaults
 })
 
+test_that("parseDisturbanceSize accepts every valid rtnorm form, including omitted optional arguments", {
+  s <- parseDisturbanceSize("rtnorm(1, lower = 5)")            # msm defaults mean = 0, sd = 1
+  expect_equal(c(s$mean, s$sd, s$lower, s$upper), c(0, 1, 5, Inf))
+  set.seed(1); expect_gt(drawDisturbanceSize(s), 5)
+  expect_equal(parseDisturbanceSize("rtnorm(1)")$sd, 1)
+  expect_equal(parseDisturbanceSize("rtnorm(1, 10)")$sd, 1)
+  expect_equal(parseDisturbanceSize("msm::rtnorm(n = 1, sd = 3)")$mean, 0)
+  eq <- parseDisturbanceSize("rtnorm(1, 10, 2, lower = 5, upper = 5)")   # equal bounds are allowed
+  expect_equal(drawDisturbanceSize(eq), 5)
+})
+
 test_that("parseDisturbanceSize rejects everything else before evaluating anything", {
   withSentinelF({
     for (x in rejected) {
@@ -50,6 +64,11 @@ test_that("parseDisturbanceSize rejects everything else before evaluating anythi
     }
     expect_false(file.exists(sizeSentinel()))
   })
+})
+
+test_that("a non-finite n is rejected with the targeted error and the class name", {
+  expect_error(parseDisturbanceSize("rtnorm(NaN, 10, 2)", class = "cutblocks"), "Invalid disturbanceSize.*cutblocks")
+  expect_error(parseDisturbanceSize("rtnorm(NA_real_, 10, 2)", class = "cutblocks"), "Invalid disturbanceSize.*cutblocks")
 })
 
 test_that("a non-finite sd (one-polygon fit) errors at parse and names the class", {
