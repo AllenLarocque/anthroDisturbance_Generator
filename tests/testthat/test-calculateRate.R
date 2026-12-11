@@ -393,7 +393,9 @@ test_that("uses cached file if available", {
   )
   
   params <- params_template()
-  id    <- c(urlNEW = "none", urlOLD = "none", template = "t")   # identity of the inputs (see test-rateCache.R)
+  id    <- c(urlNEW = "none", urlOLD = "none", archiveNEW = "none", archiveOLD = "none",
+             "prepared:new.shp" = "d1", template = "t", buffered = "FALSE", maskLines = "FALSE",
+             classMapping = "m", layers = "l")   # a complete identity (see test-rateCache.R)
   fname <- rateCachePath(tempdir(), "anthropogenicDisturbance_ECCC", "2010_2015", create_study_area(), id, FALSE)
   write.csv(data.table(Class="C1", yearOLD=0, yearNEW=5), fname, row.names=FALSE)
   

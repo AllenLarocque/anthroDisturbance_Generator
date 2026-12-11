@@ -25,13 +25,15 @@ rcPrepared <- function(dir, content = "a") {
   list(NEW = unname(tf[1:2]), OLD = unname(tf[3:4]))
 }
 
+rcLayers <- function() createDisturbanceList(crs = "EPSG:3005")   # helper-disturbance-fixtures.R
+
 rcIdentity <- function(dir, tf, urlNEW = "https://example.invalid/new.zip", RTM = rcRtm(),
-                       buffered = TRUE, mask = TRUE, dt = rcDT) {
+                       buffered = TRUE, mask = TRUE, dt = rcDT, layers = rcLayers()) {
   rateInputIdentity(urlNEW = urlNEW, urlOLD = "https://example.invalid/old.zip",
                     archiveNEW = "new.zip", archiveOLD = "old.zip",
                     targetFileNEW = tf$NEW, targetFileOLD = tf$OLD, destinationPath = dir, RTM = RTM,
                     disturbanceRateRelatesToBufferedArea = buffered, maskOutLinesFromPolys = mask,
-                    disturbanceDT = dt)
+                    disturbanceDT = dt, disturbanceList = layers)
 }
 
 test_that("rateInputIdentity changes with the URL, a prepared file, the template, the flags and the class mapping", {
@@ -51,6 +53,51 @@ test_that("rateInputIdentity changes with the URL, a prepared file, the template
   d2 <- withr::local_tempdir(); tf2 <- rcPrepared(d2); b2 <- rcIdentity(d2, tf2)
   writeLines("changed", file.path(d2, "lines2015.dbf"))
   expect_false(identical(b2, rcIdentity(d2, tf2)))
+})
+
+test_that("rateInputIdentity changes when a current disturbance layer changes (it enters the ECCC totals)", {
+  testthat::skip_if_not_installed("anthroDisturbanceUtils")
+  d <- withr::local_tempdir(); tf <- rcPrepared(d)
+  base <- rcIdentity(d, tf)
+  expect_identical(base, rcIdentity(d, tf))
+  moreRoad <- rcLayers()
+  extra <- terra::vect("POLYGON ((10 10, 10 400, 400 400, 400 10, 10 10))"); terra::crs(extra) <- "EPSG:3005"
+  extra$Class <- "mining"
+  moreRoad$mining$mining <- rbind(moreRoad$mining$mining, extra[, "Class"])
+  expect_false(identical(base, rcIdentity(d, tf, layers = moreRoad)))
+  relabelled <- rcLayers(); relabelled$mining$mining$Class <- "other"
+  expect_false(identical(base, rcIdentity(d, tf, layers = relabelled)))
+  # the layers are required: no list, no identity, no cache
+  expect_null(suppressMessages(rcIdentity(d, tf, layers = NULL)))
+})
+
+test_that("rateInputIdentity needs the exact prepared target, not a same-stem sidecar or a file elsewhere", {
+  d <- withr::local_tempdir(); tf <- rcPrepared(d)
+  unlink(file.path(d, "polysOld.shp")); writeLines("sidecar only", file.path(d, "polysOld.dbf"))
+  expect_message(id <- rcIdentity(d, tf), "polysOld.shp")
+  expect_null(id)
+  dir.create(file.path(d, "elsewhere")); writeLines("x", file.path(d, "elsewhere", "polysOld.shp"))
+  expect_null(suppressMessages(rcIdentity(d, tf)))
+  # two files of the same name in different folders: only the one named by the target counts
+  d2 <- withr::local_tempdir(); tf2 <- rcPrepared(d2)
+  for (sub in c("a", "b")) { dir.create(file.path(d2, sub)); writeLines(sub, file.path(d2, sub, "polysOld.shp")) }
+  tf2$OLD[2] <- "a/polysOld.shp"; unlink(file.path(d2, "polysOld.shp"))
+  id1 <- rcIdentity(d2, tf2)
+  expect_true(validRateIdentity(id1))
+  writeLines("changed", file.path(d2, "b", "polysOld.shp"))
+  expect_identical(id1, rcIdentity(d2, tf2))
+  writeLines("changed", file.path(d2, "a", "polysOld.shp"))
+  expect_false(identical(id1, rcIdentity(d2, tf2)))
+})
+
+test_that("validRateIdentity needs the full schema with unique, non-missing names", {
+  d <- withr::local_tempdir(); tf <- rcPrepared(d); id <- rcIdentity(d, tf)
+  expect_true(validRateIdentity(id))
+  expect_false(validRateIdentity(c(a = "x")))
+  expect_false(validRateIdentity(id[names(id) != "layers"]))
+  expect_false(validRateIdentity(id[!grepl("^prepared:", names(id))]))
+  dup <- c(id, template = "again"); expect_false(validRateIdentity(dup))
+  na <- id; names(na)[2] <- NA; expect_false(validRateIdentity(na))
 })
 
 test_that("rateInputIdentity is NULL, with a message naming the missing part, when an input is not prepared", {
@@ -74,7 +121,7 @@ test_that("rateCachePath: shared helper, keyed on identity and aggregateSameDist
   expect_message(none <- rateCachePath(d, "proportionTable_ECCC", "2010_2015", sa, NULL, FALSE), "not available")
   expect_null(none)
   expect_null(suppressMessages(rateCachePath(d, "x", "2010_2015", sa, c(a = NA_character_), FALSE)))
-  expect_null(suppressMessages(rateCachePath(d, "x", "2010_2015", sa, c("a"), FALSE)))  # unnamed
+  expect_null(suppressMessages(rateCachePath(d, "x", "2010_2015", sa, unname(id), FALSE)))  # unnamed
 })
 
 # ---- calculateRate: both CSV branches -------------------------------------------------------------
@@ -99,7 +146,7 @@ rcRun <- function(dir, identity, calls, branch, aggregate = FALSE, fail = FALSE)
     aggregateSameDisturbances = aggregate, archiveNEW = "new.zip", targetFileNEW = c("lines2015.shp", "polys2015.shp"),
     urlNEW = "https://example.invalid/new.zip", archiveOLD = "old.zip",
     targetFileOLD = c("linesOld.shp", "polysOld.shp"), urlOLD = "https://example.invalid/old.zip",
-    inputIdentity = identity)))
+    inputIdentity = identity))
 }
 
 for (branch in c("changed", "proportion")) local({
@@ -153,7 +200,7 @@ test_that("calculateRate says why the cache is skipped when the identity is miss
 
 # ---- the ECCC helper: shared path for writes, error/warning handler on a local fixture ------------
 
-rcEccc <- function(dir, identity, aggregate = FALSE, shrink = FALSE) {
+rcEccc <- function(dir, identity, aggregate = FALSE, shrink = FALSE, quiet = TRUE, extra = list()) {
   sa <- vect('POLYGON ((0 0, 0 1000, 1000 1000, 1000 0, 0 0))'); terra::crs(sa) <- "EPSG:3005"
   rtm <- terra::rast(nrows = 10, ncols = 10, xmin = 0, xmax = 1000, ymin = 0, ymax = 1000, crs = "EPSG:3005")
   mk <- function(wkt, cls) { v <- terra::vect(wkt); terra::crs(v) <- "EPSG:3005"; v$Class <- cls; v }
@@ -167,13 +214,14 @@ rcEccc <- function(dir, identity, aggregate = FALSE, shrink = FALSE) {
     if (grepl("lines", tf)) { if (new) layers$NEW_Lines else layers$OLD_Lines }
     else { if (new) layers$NEW_Polys else layers$OLD_Polys }
   }
-  fn <- withSubstituted(disturbanceInfoFromECCC, prepInputs = fakePrep)
-  suppressMessages(suppressWarnings(fn(
+  fn <- do.call(withSubstituted, c(list(disturbanceInfoFromECCC, prepInputs = fakePrep), extra))
+  wrap <- if (quiet) function(x) suppressMessages(suppressWarnings(x)) else function(x) x
+  wrap(fn(
     studyArea = sa, RTM = rtm, classesAvailable = data.table::data.table(classToSearch = c("Road", "Settlements"),
                                                                         dataClass = c("roadClass", "settleClass")),
     totalstudyAreaVAreaSqKm = 1, disturbanceList = list(), diffYears = "2010_2015", destinationPath = dir,
     bufferedDisturbances = FALSE, maskOutLinesFromPolys = FALSE, aggregateSameDisturbances = aggregate,
-    inputIdentity = identity)))
+    inputIdentity = identity))
 }
 
 test_that("disturbanceInfoFromECCC writes under the keyed paths only, and skips writes without an identity", {
@@ -196,16 +244,22 @@ test_that("disturbanceInfoFromECCC writes under the keyed paths only, and skips 
   expect_true(is.data.frame(res2$proportionTable))
 })
 
-test_that("disturbanceInfoFromECCC reducing-disturbance handler runs on a local fixture (negative change)", {
+test_that("disturbanceInfoFromECCC warns about reducing classes, drops them, and wraps a failure in that branch", {
   testthat::skip_if_not_installed("anthroDisturbanceUtils")
   d <- withr::local_tempdir(); tf <- rcPrepared(d); id <- rcIdentity(d, tf)
-  fn <- function() {
-    # same as rcEccc(shrink = TRUE) but with warnings visible
-    withCallingHandlers(rcEccc(d, id, shrink = TRUE), warning = function(w) invokeRestart("muffleWarning"))
-  }
-  res <- fn()
+  ws <- character(0)
+  res <- withCallingHandlers(
+    suppressMessages(rcEccc(d, id, shrink = TRUE, quiet = FALSE)),
+    warning = function(w) { ws <<- c(ws, conditionMessage(w)); invokeRestart("muffleWarning") })
+  expect_true(any(grepl("are reducing", ws)))
+  expect_true(any(grepl("settleClass", ws)))
   pt <- res$proportionTable
-  expect_true(is.na(pt[dataClass == "settleClass", proportionAreaSqKmChangedPerYear]) ||
-              !"settleClass" %in% pt$dataClass || pt[dataClass == "settleClass", proportionAreaSqKmChangedPerYear] == 0)
+  expect_false("settleClass" %in% pt$dataClass)            # the reducing class does not survive
+  expect_setequal(pt$dataClass, "roadClass")
+  expect_true(all(pt$proportionAreaSqKmChangedPerYear >= 0))
   expect_length(res$files, 2L)
+  # a failure inside that branch is reported by the targeted wrapper error
+  boom <- function(...) { m <- paste(..., collapse = ""); if (grepl("are reducing", m)) stop("injected failure") }
+  expect_error(rcEccc(d, id, shrink = TRUE, quiet = FALSE, extra = list(warning = boom)),
+               "error in getting disturbance data \\(checking for reducing disturbances\\): injected failure")
 })

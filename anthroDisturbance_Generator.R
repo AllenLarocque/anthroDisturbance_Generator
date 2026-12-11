@@ -573,7 +573,7 @@ doEvent.anthroDisturbance_Generator = function(sim, eventTime, eventType) {
                             destinationPath = Paths[["inputPath"]], RTM = sim$rasterToMatch,
                             disturbanceRateRelatesToBufferedArea = P(sim)$disturbanceRateRelatesToBufferedArea,
                             maskOutLinesFromPolys = P(sim)$maskOutLinesFromPolys,
-                            disturbanceDT = sim$disturbanceDT)
+                            disturbanceDT = sim$disturbanceDT, disturbanceList = sim$disturbanceList)
         } else NULL
         sim$disturbanceParameters <- calculateRate(disturbanceParameters = sim$disturbanceParameters,
                                                    whichToUpdate = mod$.whichNeedRates,
