@@ -1702,7 +1702,9 @@ generateDisturbancesShp <- function(disturbanceParameters,
             tryCatch(nrow(Lay) > 0, error = function(...) FALSE)) {
           message(paste0("Generated disturbances for ", Sector, " -- ", ORIGIN,
                          " are empty; retaining existing layer."))
-          newDisturbs <- Lay
+          newDisturbs <- setGeneratedThisStep(Lay, FALSE) # retained input is not a generated delta
+        } else {
+          newDisturbs <- setGeneratedThisStep(newDisturbs, TRUE) # fresh polygons of this step
         }
         return(newDisturbs)
       })
@@ -1789,6 +1791,8 @@ generateDisturbancesShp <- function(disturbanceParameters,
         oriLay[oriLay != 1] <- NA
         oriLayVect <- terra::as.polygons(oriLay)
       } else oriLayVect <- oriLay
+      # Only features generated in this step are origins; a retained layer is not
+      oriLayVect <- keepGeneratedThisStep(oriLayVect)
       if (any(NROW(oriLayVect) == 0)){
         # If the disturbance doesn't exist, we need to return NULL
         return(NULL)
@@ -2017,6 +2021,7 @@ generateDisturbancesShp <- function(disturbanceParameters,
         return(NULL)
       }
       connected[["Class"]] <- na.omit(classEndLay)
+      connected[["generatedThisStep"]] <- rep(TRUE, NROW(connected)) # new network rows of this step
       Lay <- list(connected)
       names(Lay) <- disturbanceEnd
       if (disturbanceRateRelatesToBufferedArea){

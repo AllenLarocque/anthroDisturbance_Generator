@@ -127,6 +127,10 @@ replaceListFast <- function(disturbanceList,
                 is(pastDist, "SpatVector"))) {
           pastDist[["createdInSimulationTime"]] <- rep(currentTime - 10, nrow(pastDist))
         }
+        # Rows from earlier steps are never generated deltas; both sides carry the column when either does
+        flagged <- alignGeneratedThisStep(pastDist, currDist)
+        pastDist <- flagged$past
+        currDist <- flagged$curr
         classPast <- class(pastDist)
         classCurr <- class(currDist)
         if (any(is.null(pastDist),
