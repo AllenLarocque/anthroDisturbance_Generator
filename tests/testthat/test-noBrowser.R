@@ -1,5 +1,6 @@
-# browser() does not stop under Rscript: execution would silently continue past an unexpected state.
-# The module must fail with an error (or warn, where it continues on purpose) instead.
+# browser() is a leftover debugging stop: run non-interactively it either halts with an unhelpful
+# "non-interactive browser()" error or is skipped, depending on the R version. The module must fail
+# with a named error (or warn, where it continues on purpose) instead.
 
 test_that("replaceListFast stops, instead of entering browser(), when the updated layers have no names", {
   testthat::skip_on_cran()

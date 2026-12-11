@@ -2135,8 +2135,9 @@ generateDisturbancesShp <- function(disturbanceParameters,
   if (length(curDistRas) == length(names(currentDisturbance))){
     names(curDistRas) <- names(currentDisturbance)
   } else {
-    warning("The number of rasters doesn't match the number of names. Please debug.", 
-            immediate. = TRUE)
+    stop("generateDisturbancesShp: the number of sector layers (", length(curDistRas),
+         ") doesn't match the number of sector names (", length(names(currentDisturbance)),
+         "); sectors would be mis-keyed.", call. = FALSE)
   }
   # Cleanup the NULLS!
   curDistRas <- anthroDisturbanceUtils::cleanupList(curDistRas, 
