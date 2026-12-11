@@ -4,7 +4,17 @@ replaceListFast <- function(disturbanceList,
                             disturbanceParameters) {
   
   updatedLayers <- updatedLayersAll$individualLayers
+  # A layer without a sector name would be dropped by the matching below
+  checkOuterKeys(updatedLayers, "replaceListFast (updatedLayersAll$individualLayers)")
   correctMatching <- match(names(updatedLayers), names(disturbanceList))
+  # A sector that is not in the disturbance list would be dropped by the matching, and its layers lost
+  unknown <- unique(names(updatedLayers)[is.na(correctMatching) &
+                                           !vapply(updatedLayers, function(x) is.null(unlist(x)), logical(1))])
+  if (length(unknown) > 0L) {
+    stop("replaceListFast: unknown sector(s) ", paste0("'", unknown, "'", collapse = ", "),
+         " in the updated layers; the known sectors are ",
+         paste0("'", names(disturbanceList), "'", collapse = ", "), ".", call. = FALSE)
+  }
   cleanedNames <- names(disturbanceList)[unique(sort(correctMatching))]
   externalLays <- lapply(unique(sort(correctMatching)), function(INDEX) {
     safeRbind <- function(lhs, rhs, contextTag) {
@@ -64,6 +74,8 @@ replaceListFast <- function(disturbanceList,
         stop("replaceListFast: names(upToDate) for SECTOR = ", Sector, " is NULL. The updated layers ",
              "of a sector must be named; cannot merge them with the current disturbances.", call. = FALSE)
       }
+      # Repeated sector entries are combined here: their class names must be complete and unique
+      checkClassKeys(names(upToDate), Sector)
       internalLays <- lapply(names(upToDate), function(layName) {
         # Updated disturbances
         currDist <- upToDate[[layName]]
@@ -115,6 +127,22 @@ replaceListFast <- function(disturbanceList,
                 is(pastDist, "SpatVector"))) {
           pastDist[["createdInSimulationTime"]] <- rep(currentTime - 10, nrow(pastDist))
         }
+        # Rows from earlier steps are never generated deltas; both sides carry the column when either does
+        # Did the incoming layer itself carry the flag? Decided before alignment, which adds the
+        # column to an unflagged layer (all FALSE) and must not make it look retained.
+        currCarriedFlag <- inherits(currDist, "SpatVector") && "generatedThisStep" %in% names(currDist)
+        flagged <- alignGeneratedThisStep(pastDist, currDist)
+        pastDist <- flagged$past
+        currDist <- flagged$curr
+        # An incoming layer that carries the flag with rows not TRUE is a retained copy of an existing
+        # layer (the vector generator returns it when nothing was generated): it holds no new features,
+        # so only its TRUE rows are appended and the cumulative layer keeps its original rows and
+        # timestamps. An incoming layer without the flag (e.g. the raster generator's roads) appends
+        # whole, as before.
+        if (!is.null(pastDist) && currCarriedFlag && inherits(currDist, "SpatVector")) {
+          currDist <- currDist[currDist[["generatedThisStep"]][[1]] %in% TRUE, ]
+          if (nrow(currDist) == 0L) currDist <- NULL
+        }
         classPast <- class(pastDist)
         classCurr <- class(currDist)
         if (any(is.null(pastDist),
@@ -138,6 +166,10 @@ replaceListFast <- function(disturbanceList,
                 currDist[["createdInSimulationTime"]] <- rep(currentTime, nrow(currDist)) # rep(): terra errors on 0-row SpatVector with a scalar
               }
             }
+            # A converted raster has no flag column yet: align again so no row gets NA
+            flagged <- alignGeneratedThisStep(pastDist, currDist)
+            pastDist <- flagged$past
+            currDist <- flagged$curr
             wid <- 0.0000000003
             if (nrow(pastDist) > 0 && !all(terra::geomtype(pastDist) == "polygons")) {
               pastDistBuf <- terra::buffer(pastDist, width = wid)
@@ -229,10 +261,13 @@ replaceListFast <- function(disturbanceList,
     if (length(potentialLayName) > 0) {
       message(paste0("Appending potential layer back to '", Sector, "' sector."))
       # If we have potential Layers, put them in the list with the internal layers
+      # a retained potential layer that is also updated is replaced by its update, not repeated
+      potentialLayName <- setdiff(potentialLayName, names(upToDate))
       internalLays <- append(disturbanceList[[Sector]][potentialLayName], internalLays)
     }
     internalLays <- unlist(internalLays, use.names = FALSE)
     names(internalLays) <- c(potentialLayName, names(upToDate))
+    checkClassKeys(names(internalLays), Sector)
     return(internalLays)
   })
   names(externalLays) <- cleanedNames

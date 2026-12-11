@@ -592,6 +592,8 @@ doEvent.anthroDisturbance_Generator = function(sim, eventTime, eventType) {
     },
     generatingDisturbances = {
       
+      # rows flagged in an earlier step are not this step's deltas
+      sim$disturbanceList <- clearGeneratedThisStep(sim$disturbanceList)
       # make sure .firstYear exists 
       if (is.null(mod$.firstYear) || length(mod$.firstYear) != 1L) mod$.firstYear <- NA
       
@@ -734,7 +736,8 @@ doEvent.anthroDisturbance_Generator = function(sim, eventTime, eventType) {
       } else {
         message("No disturbances scheduled for this year")
       }
-      sim <- scheduleEvent(sim, time(sim) + P(sim)$runInterval, "anthroDisturbance_Generator", "generatingDisturbances")
+      sim <- scheduleEvent(sim, time(sim) + P(sim)$runInterval, "anthroDisturbance_Generator", "generatingDisturbances",
+                         eventPriority = 4)
     },
     updatingDisturbanceList = {
       if (length(mod$.whichToRun) != 0) {
@@ -795,7 +798,8 @@ doEvent.anthroDisturbance_Generator = function(sim, eventTime, eventType) {
           if (length(.saved)) sim <- SpaDES.core::registerOutputs(.saved, sim)
         }
       }
-      sim <- scheduleEvent(sim, time(sim) + P(sim)$runInterval, "anthroDisturbance_Generator", "updatingDisturbanceList")
+      sim <- scheduleEvent(sim, time(sim) + P(sim)$runInterval, "anthroDisturbance_Generator", "updatingDisturbanceList",
+                         eventPriority = 4)
       
     },
     plot = {
