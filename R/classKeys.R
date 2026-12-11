@@ -50,3 +50,33 @@ checkNewDist <- function(newDist, sector, size) {
   }
   newDist
 }
+
+# Merge the Connecting results of a sector that has more than one row. Each element of `Connected`
+# is named by its sector and holds list(<destination class> = SpatVector) or NULL. Layers are
+# bound only within the same destination class, and the class names are kept.
+mergeRepeatedConnected <- function(Connected) {
+  sectors <- names(Connected)
+  repeated <- unique(sectors[duplicated(sectors)])
+  if (length(repeated) == 0L) return(Connected)
+  single <- Connected[!sectors %in% repeated]
+  merged <- lapply(repeated, function(sector) {
+    flat <- unlist(unname(Connected[sectors == sector]), recursive = FALSE)
+    if (length(flat) == 0L) {
+      warning("There is one sector with multiple layers to merge (i.e., ", sector,
+              "), but they are all NULL. This has not been extensively tested and might fail!",
+              immediate. = TRUE)
+      return(stats::setNames(list(NULL), sector))
+    }
+    nms <- names(flat)
+    if (is.null(nms) || anyNA(nms) || any(!nzchar(nms))) {
+      stop("Sector '", sector, "': an unnamed Connecting layer among its destination classes; ",
+           "every layer needs the class (disturbanceEnd) it connects to.", call. = FALSE)
+    }
+    classes <- unique(nms)
+    stats::setNames(lapply(classes, function(cl) {
+      do.call(rbind, unname(flat[nms == cl]))
+    }), classes)
+  })
+  names(merged) <- repeated
+  c(single, merged)
+}

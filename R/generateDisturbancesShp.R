@@ -2046,28 +2046,8 @@ generateDisturbancesShp <- function(disturbanceParameters,
                   "not been implemented. Please adapt the code in generateDisturbanceShp.R to ",
                   "allow for it."))
     }
-    # With no sector repeated there is nothing to merge: adding an empty `merged` would put an
-    # entry without a name (outer key) in Connected.
-    if (length(whichSectorHasMoreThanOne) > 0){
-      toMerge <- unlist(Connected[which(names(Connected) %in% whichSectorHasMoreThanOne)], 
-                        recursive = TRUE)
-      names(toMerge) <- NULL
-      if (length(toMerge) == 0){
-        warning(paste0("There is one sector with multiple layers to merge (i.e.,",
-                       whichSectorHasMoreThanOne,"), but they are all NULL.",
-                       "This has not been extensively tested and might fail!"),immediate. = TRUE)
-        merged <- list(NULL)
-      } else {
-        merged <- list(if (length(toMerge)) do.call(rbind, toMerge) else NULL)
-      }
-      names(merged) <- names(Connected[whichSectorHasMoreThanOne]) # Second level
-      merged <- list(merged) # First level
-      names(merged) <- whichSectorHasMoreThanOne # First level
-    
-      # Replace the merged class in the Connected object
-      updatedToMerge <- Connected[names(Connected) %in% whichSectorHasOne]
-      Connected <- c(updatedToMerge, merged)
-    }
+    # Repeated sectors are bound per destination class; nothing is added when none repeats
+    Connected <- mergeRepeatedConnected(Connected)
   }
   
   # LAST: Updating and returning

@@ -7,6 +7,14 @@ replaceListFast <- function(disturbanceList,
   # A layer without a sector name would be dropped by the matching below
   checkOuterKeys(updatedLayers, "replaceListFast (updatedLayersAll$individualLayers)")
   correctMatching <- match(names(updatedLayers), names(disturbanceList))
+  # A sector that is not in the disturbance list would be dropped by the matching, and its layers lost
+  unknown <- unique(names(updatedLayers)[is.na(correctMatching) &
+                                           !vapply(updatedLayers, function(x) is.null(unlist(x)), logical(1))])
+  if (length(unknown) > 0L) {
+    stop("replaceListFast: unknown sector(s) ", paste0("'", unknown, "'", collapse = ", "),
+         " in the updated layers; the known sectors are ",
+         paste0("'", names(disturbanceList), "'", collapse = ", "), ".", call. = FALSE)
+  }
   cleanedNames <- names(disturbanceList)[unique(sort(correctMatching))]
   externalLays <- lapply(unique(sort(correctMatching)), function(INDEX) {
     safeRbind <- function(lhs, rhs, contextTag) {
@@ -233,10 +241,13 @@ replaceListFast <- function(disturbanceList,
     if (length(potentialLayName) > 0) {
       message(paste0("Appending potential layer back to '", Sector, "' sector."))
       # If we have potential Layers, put them in the list with the internal layers
+      # a retained potential layer that is also updated is replaced by its update, not repeated
+      potentialLayName <- setdiff(potentialLayName, names(upToDate))
       internalLays <- append(disturbanceList[[Sector]][potentialLayName], internalLays)
     }
     internalLays <- unlist(internalLays, use.names = FALSE)
     names(internalLays) <- c(potentialLayName, names(upToDate))
+    checkClassKeys(names(internalLays), Sector)
     return(internalLays)
   })
   names(externalLays) <- cleanedNames
