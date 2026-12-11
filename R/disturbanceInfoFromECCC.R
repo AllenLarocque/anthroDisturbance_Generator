@@ -17,7 +17,8 @@ disturbanceInfoFromECCC <- function(studyArea,
                                     targetFileOLD = c("EC_borealdisturbance_linear_2008_2010_FINAL_ALBERS.shp", 
                                                       "EC_borealdisturbance_polygonal_2008_2010_FINAL_ALBERS.shp"),
                                     urlOLD = paste0("https://zenodo.org/records/23659898/files/Boreal-ecosystem",
-                                                    "-anthropogenic-disturbance-vector-data-2008-2010.zip")){
+                                                    "-anthropogenic-disturbance-vector-data-2008-2010.zip"),
+                                    inputIdentity = NULL){
   
   # If the table doesn't have disturbance rate, we can calculate it based on data!
   
@@ -362,13 +363,14 @@ disturbanceInfoFromECCC <- function(studyArea,
     ## return the written paths in `files` so the caller (calculateRate -> the calculatingRate event,
     ## which has `sim`) can SpaDES.core::registerOutputs() them. TODO(registerOutputs): wire that last
     ## mile in the event once it is confirmed these ECCC diagnostic CSVs are wanted as tracked outputs.
-    adFile <- file.path(destinationPath,
-                        paste0("anthropogenicDisturbance_ECCC_", diffYears, "_", digest(studyArea), ".csv"))
-    propFile <- file.path(destinationPath,
-                          paste0("proportionTable_ECCC_", diffYears, "_", digest(studyArea), ".csv"))
-    write.csv(x = AD_changed, adFile)
-    write.csv(x = proportionTable, propFile)
+    # The same keyed path calculateRate() reads from; NULL (no complete identity) means no write.
+    adFile <- rateCachePath(destinationPath, "anthropogenicDisturbance_ECCC", diffYears, studyArea,
+                            inputIdentity, aggregateSameDisturbances)
+    propFile <- rateCachePath(destinationPath, "proportionTable_ECCC", diffYears, studyArea,
+                              inputIdentity, aggregateSameDisturbances)
+    if (!is.null(adFile)) write.csv(x = AD_changed, adFile)
+    if (!is.null(propFile)) write.csv(x = proportionTable, propFile)
     return(list(AD_changed = AD_changed,
                 proportionTable = proportionTable,
-                files = c(adFile, propFile)))
+                files = c(adFile, propFile)))   # NULL entries (cache skipped) drop out of c()
 }
