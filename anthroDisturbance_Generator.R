@@ -46,7 +46,11 @@ defineModule(sim, list(
     defineParameter(".baseSeed", "numeric", NA, NA, NA,
                     paste0("If not NA, the random number generator is re-seeded at the start of every event ",
                            "with .baseSeed * 1000 + the current simulation year. This makes a run exactly ",
-                           "reproducible, independently of caching or of what was computed earlier.")),
+                           "reproducible, independently of caching or of what was computed earlier. ",
+                           "NA (default) switches this off. When set, it must be a whole number >= 1 ",
+                           "such that .baseSeed * 1000 + the last simulation time does not exceed ",
+                           ".Machine$integer.max (checked at init). Each seed used is logged in ",
+                           "sim$generatorSeeds.")),
     defineParameter(".useCache", "logical", FALSE, NA, NA,
                     "Should caching of events or module be used?"),
     defineParameter("runInterval", "numeric", 10, NA, NA,
@@ -432,6 +436,9 @@ defineModule(sim, list(
                   desc = paste0("Updated list (general category) of lists (specific ",
                                 "class) of disturbances and the potential needed for ",
                                 "generating disturbances. ")),
+    createsOutput(objectName = "generatorSeeds", objectClass = "data.table",
+                  desc = paste0("One row (time, eventType, seed) per event that re-seeded the random number ",
+                                "generator. Only created when `.baseSeed` is not NA.")),
     createsOutput(objectName = "currentDisturbanceLayer", objectClass = "list", 
                   desc = paste0("List (per year) of rasters with all current disturbances.",
                                 "Can be used  for other purposes but was created to filter potential",
@@ -444,8 +451,21 @@ defineModule(sim, list(
 #   - type `init` is required for initialization
 
 doEvent.anthroDisturbance_Generator = function(sim, eventTime, eventType) {
-  # Reproducible randomness: seed from the base seed and the simulation year (see parameter .baseSeed)
-  if (!is.na(P(sim)$.baseSeed)) set.seed(as.integer(P(sim)$.baseSeed * 1000 + time(sim)))
+  # Reproducible randomness: seed from the base seed and the simulation year (see parameter .baseSeed).
+  # NA (the default) opts out: no seeding and no log. The seed of every event is logged in sim$generatorSeeds.
+  baseSeed <- P(sim)$.baseSeed
+  if (!(length(baseSeed) == 1L && is.na(baseSeed) && !is.nan(baseSeed))) {   # only a scalar NA opts out
+    if (identical(eventType, "init")) {
+      checkBaseSeed(baseSeed, baseSeedSchedule(start(sim), end(sim), P(sim)$runInterval,
+                                               P(sim)$.plotInitialTime, P(sim)$.plotInterval))
+    }
+    checkBaseSeed(baseSeed, time(sim))
+    eventSeed <- as.integer(baseSeed * 1000 + time(sim))
+    set.seed(eventSeed)
+    sim$generatorSeeds <- data.table::rbindlist(list(
+      sim$generatorSeeds,
+      data.table::data.table(time = as.numeric(time(sim)), eventType = eventType, seed = eventSeed)))
+  }
   switch(
     eventType,
     init = {
@@ -871,13 +891,20 @@ doEvent.anthroDisturbance_Generator = function(sim, eventTime, eventType) {
   }
   
   if (!suppliedElsewhere(object = "disturbanceParameters", sim = sim)) {
-    localParam <- file.path(modulePath(sim), currentModule(sim), "data", "paramsGeneral.txt")
-    if (file.exists(localParam)) {
-      sim$disturbanceParameters <- data.table(dget(file = localParam))
+    # modulePath() can hold several paths. Use the module copy that is loaded: the first path whose
+    # module folder holds the module file (else the first existing folder), and only its CSV.
+    modDirs <- file.path(modulePath(sim), currentModule(sim))
+    isActive <- file.exists(file.path(modDirs, paste0(currentModule(sim), ".R")))
+    activeDir <- if (any(isActive)) modDirs[isActive][1L] else if (any(dir.exists(modDirs))) modDirs[dir.exists(modDirs)][1L] else modDirs[1L]
+    candidates <- file.path(activeDir, "data", "paramsGeneral.csv")
+    localParam <- candidates[file.exists(candidates)]
+    if (length(localParam) >= 1L) {
+      sim$disturbanceParameters <- readDisturbanceParametersCsv(localParam[[1L]])
     } else {
       # Never fetch (and evaluate) code from the network at run time
-      stop("disturbanceParameters was not supplied and the default parameter file '", localParam,
-           "' does not exist. Supply `disturbanceParameters` (e.g., via another module or `objects`) ",
+      stop("disturbanceParameters was not supplied and the default parameter file was not found at ",
+           paste0("'", candidates, "'", collapse = " or "),
+           ". Supply `disturbanceParameters` (e.g., via another module or `objects`) ",
            "or provide the file at that path.", call. = FALSE)
     }
     # Example Disturbance Parameters for the whole NT1
