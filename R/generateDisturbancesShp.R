@@ -1467,8 +1467,7 @@ generateDisturbancesShp <- function(disturbanceParameters,
               newDist <- SpaDES.tools::randomStudyArea(center = centerPoint, size = Size)
               
               ### CATCHING PROBLEMS ###
-              if (is.na(newDist)) stop("generateDisturbancesShp: SpaDES.tools::randomStudyArea() returned NA for ",
-                                       Sector, " (size = ", Size, ").", call. = FALSE)
+              newDist <- checkNewDist(newDist, Sector, Size)
               #########################
               
               cn <- names(centerPoint)
@@ -2047,24 +2046,8 @@ generateDisturbancesShp <- function(disturbanceParameters,
                   "not been implemented. Please adapt the code in generateDisturbanceShp.R to ",
                   "allow for it."))
     }
-    toMerge <- unlist(Connected[which(names(Connected) %in% whichSectorHasMoreThanOne)], 
-                      recursive = TRUE)
-    names(toMerge) <- NULL
-    if (length(toMerge) == 0){
-      warning(paste0("There is one sector with multiple layers to merge (i.e.,",
-                     whichSectorHasMoreThanOne,"), but they are all NULL.",
-                     "This has not been extensively tested and might fail!"),immediate. = TRUE)
-      merged <- list(NULL)
-    } else {
-      merged <- list(if (length(toMerge)) do.call(rbind, toMerge) else NULL)
-    }
-    names(merged) <- names(Connected[whichSectorHasMoreThanOne]) # Second level
-    merged <- list(merged) # First level
-    names(merged) <- whichSectorHasMoreThanOne # First level
-    
-    # Replace the merged class in the Connected object
-    updatedToMerge <- Connected[names(Connected) %in% whichSectorHasOne]
-    Connected <- c(updatedToMerge, merged)
+    # Repeated sectors are bound per destination class; nothing is added when none repeats
+    Connected <- mergeRepeatedConnected(Connected)
   }
   
   # LAST: Updating and returning
@@ -2078,6 +2061,7 @@ generateDisturbancesShp <- function(disturbanceParameters,
   }
   # Now merge all disturbances (raster format) to avoid creating new disturbances where it has 
   # already been disturbed
+  checkOuterKeys(individualLayers, "generateDisturbancesShp (individualLayers)")
   currentDisturbance <- copy(individualLayers)
   
   curDistRas <- lapply(1:length(currentDisturbance), function(index1){
@@ -2120,12 +2104,8 @@ generateDisturbancesShp <- function(disturbanceParameters,
         }
       })
       if (!is.null(unlist(curDistRas))){
-        if (length(curDistRas) == length(names(currentDisturbance[[index1]]))){
-          names(curDistRas) <- names(currentDisturbance[[index1]])
-        } else {
-          warning("Rasters are not NULL, but the number of rasters doesn't match the number of names. Please debug.", 
-                  immediate. = TRUE)
-        }
+        # a mismatch would key layers under the wrong class: stop
+        curDistRas <- nameClassLayers(curDistRas, names(currentDisturbance[[index1]]), SECTOR)
       } else {
         message(paste0("The current disturbance raster for ", SECTOR, " is NULL. Returning without internal names."))
       }
