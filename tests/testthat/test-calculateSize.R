@@ -5,9 +5,10 @@ library(crayon)
 library(sf)
 library(msm)
 
-# Create helper inputs
-r <- rast(nrows=10, ncols=10, xmin=0, xmax=10, ymin=0, ymax=10, vals=1)
-crs(r) <- "EPSG:3005"
+# Create helper inputs. Not named `r`: covr::file_coverage() runs all test files in one shared
+# environment, where a top-level `r` here would replace the helper fixture's raster in later files.
+smallRaster <- rast(nrows=10, ncols=10, xmin=0, xmax=10, ymin=0, ymax=10, vals=1)
+crs(smallRaster) <- "EPSG:3005"
 # Utilize provided helper functions
 disturbanceList <- createDisturbanceList(crs="EPSG:3005")
 disturbanceParameters <- createDisturbanceParameters(disturbanceList)
@@ -43,7 +44,7 @@ test_that("calculateSize removes rows for non-wind classes with missing layers",
 
 # Adjusted test remains for raster input correctness
 test_that("calculateSize converts raster inputs correctly", {
-  disturbanceList$forestry$rasterDisturbance <- r
+  disturbanceList$forestry$rasterDisturbance <- smallRaster
   disturbanceParameters <- rbind(disturbanceParameters, data.table(
     dataName="forestry", dataClass="rasterDisturbance", disturbanceType="Generating",
     disturbanceRate=NA_real_, disturbanceSize=NA_real_, disturbanceOrigin="rasterDisturbance",

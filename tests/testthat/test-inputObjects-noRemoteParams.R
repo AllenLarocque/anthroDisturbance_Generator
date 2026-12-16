@@ -28,7 +28,14 @@ inputObjectsEnv <- function(modPath) {
       eval(e, env)
     }
   }
-  env$dataPath <- function(sim) tempdir()
+  # SpaDES.core::dataPath(sim) = file.path(modulePath(sim, module), module, "data"): the loaded copy's data folder.
+  # Here the loaded copy is the first root holding the module file (else the first existing module folder).
+  env$dataPath <- function(sim) {
+    dirs <- file.path(modPath, "anthroDisturbance_Generator")
+    hit <- file.exists(file.path(dirs, "anthroDisturbance_Generator.R"))
+    act <- if (any(hit)) dirs[hit][1L] else if (any(dir.exists(dirs))) dirs[dir.exists(dirs)][1L] else dirs[1L]
+    file.path(act, "data")
+  }
   env$currentModule <- function(sim) "anthroDisturbance_Generator"
   env$modulePath <- function(sim) modPath
   env$P <- function(sim) list(useRoadsPackage = FALSE, maskWaterAndMountainsFromLines = FALSE)
