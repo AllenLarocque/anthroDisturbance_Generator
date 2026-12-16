@@ -181,8 +181,7 @@ createUpdatedLayersAll <- function() {
       pipelines   = list(), # no updates → “no updates” path
       mining      = list(mining = new_mining_raster),
       forestry    = list(cutblocks = new_forestry_line),
-      oilGas      = list(seismicLines = new_seis_vect),
-      sectorX     = list(layerX = new_dummy_vect)
+      oilGas      = list(seismicLines = new_seis_vect)
     ),
     seismicLinesFirstYear = first_year_seis
   )
