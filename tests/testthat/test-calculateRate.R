@@ -389,12 +389,14 @@ test_that("correctly handles multiple disturbances", {
 test_that("uses cached file if available", {
   mockery::stub(
     calculateRate, "disturbanceInfoFromECCC",
-    function(...) list(AD_changed = data.table(Class="C1", yearOLD=0, yearNEW=5))
+    function(...) stop("disturbanceInfoFromECCC must not be called when the keyed cache file exists")
   )
   
   params <- params_template()
-  key   <- digest::digest(create_study_area())
-  fname <- file.path(tempdir(), paste0("anthropogenicDisturbance_ECCC_2010_2015_", key, ".csv"))
+  id    <- c(urlNEW = "none", urlOLD = "none", archiveNEW = "none", archiveOLD = "none",
+             "prepared:new.shp" = "d1", template = "t", buffered = "FALSE", maskLines = "FALSE",
+             classMapping = "m", layers = "l")   # a complete identity (see test-rateCache.R)
+  fname <- rateCachePath(tempdir(), "anthropogenicDisturbance_ECCC", "2010_2015", create_study_area(), id, FALSE)
   write.csv(data.table(Class="C1", yearOLD=0, yearNEW=5), fname, row.names=FALSE)
   
   result <- calculateRate(
@@ -415,7 +417,8 @@ test_that("uses cached file if available", {
     urlNEW                              = NULL,
     archiveOLD                          = NULL,
     targetFileOLD                       = NULL,
-    urlOLD                              = NULL
+    urlOLD                              = NULL,
+    inputIdentity                       = id
   )
   
   studyV <- terra::aggregate(create_study_area())
