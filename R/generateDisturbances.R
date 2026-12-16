@@ -588,6 +588,7 @@ generateDisturbances <- function(disturbanceParameters,
         nPixChosenTotal <- 0
         chosenDistrib <- numeric()
         IT <- 1
+        sizeSpec <- parseDisturbanceSize(dParOri[["disturbanceSize"]], class = ORIGIN)
         while (round(nPixChosenTotal, 0) < round(expectedDistPixels, 0)){
           if (IT %in% 1:10){
             message(paste0("Calculating total generated disturbance size for ", Sector, " for ", 
@@ -600,11 +601,8 @@ generateDisturbances <- function(disturbanceParameters,
                            round(100*(round(nPixChosenTotal, 0)/round(expectedDistPixels, 0)), 2),"% achieved)"))
           }
           # This is the size in meter square that each disturbance should have
-          expr <- dParOri[["disturbanceSize"]]
-          # Ensure truncated-normal sampling uses fully-qualified msm::rtnorm
-          expr <- gsub("(?<!msm::)rtnorm\\(", "msm::rtnorm(", expr, perl = TRUE)
-          expr <- gsub("msm::msm::", "msm::", expr, fixed = TRUE)
-          Size <- round(eval(parse(text = expr)), 0)
+          # (parsed once above, validated against a closed grammar, never evaluated as code)
+          Size <- round(drawDisturbanceSize(sizeSpec, class = ORIGIN), 0)
           # Here I generate one disturbance at a time. 
           # This is the size as the number of pixels to be chosen IN m2!
           # totNPix is the number of pixels that correspont to totalstudyAreaVAreaSqKm

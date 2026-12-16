@@ -189,7 +189,7 @@ testthat::test_that("Primary sim runs one year and updates outputs (vector mode)
   # force a simple, robust forestry size (avoid truncnorm paths)
   # ~20k m² blocks so 0.2% of 100 km² (~200k m²) is reachable in ~10 blocks
   dp[dataName == "forestry" & disturbanceType == "Generating",
-     disturbanceSize := "max(stats::rnorm(1, mean = 20000, sd = 3000), 1)"]
+     disturbanceSize := "rtnorm(1, 20000, 3000, lower = 1)"]
   
   # sanity-check helper fixtures
   check_fixtures(distList_full, dp)                  # helpers file
