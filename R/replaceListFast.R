@@ -127,6 +127,22 @@ replaceListFast <- function(disturbanceList,
                 is(pastDist, "SpatVector"))) {
           pastDist[["createdInSimulationTime"]] <- rep(currentTime - 10, nrow(pastDist))
         }
+        # Rows from earlier steps are never generated deltas; both sides carry the column when either does
+        # Did the incoming layer itself carry the flag? Decided before alignment, which adds the
+        # column to an unflagged layer (all FALSE) and must not make it look retained.
+        currCarriedFlag <- inherits(currDist, "SpatVector") && "generatedThisStep" %in% names(currDist)
+        flagged <- alignGeneratedThisStep(pastDist, currDist)
+        pastDist <- flagged$past
+        currDist <- flagged$curr
+        # An incoming layer that carries the flag with rows not TRUE is a retained copy of an existing
+        # layer (the vector generator returns it when nothing was generated): it holds no new features,
+        # so only its TRUE rows are appended and the cumulative layer keeps its original rows and
+        # timestamps. An incoming layer without the flag (e.g. the raster generator's roads) appends
+        # whole, as before.
+        if (!is.null(pastDist) && currCarriedFlag && inherits(currDist, "SpatVector")) {
+          currDist <- currDist[currDist[["generatedThisStep"]][[1]] %in% TRUE, ]
+          if (nrow(currDist) == 0L) currDist <- NULL
+        }
         classPast <- class(pastDist)
         classCurr <- class(currDist)
         if (any(is.null(pastDist),
@@ -150,6 +166,10 @@ replaceListFast <- function(disturbanceList,
                 currDist[["createdInSimulationTime"]] <- rep(currentTime, nrow(currDist)) # rep(): terra errors on 0-row SpatVector with a scalar
               }
             }
+            # A converted raster has no flag column yet: align again so no row gets NA
+            flagged <- alignGeneratedThisStep(pastDist, currDist)
+            pastDist <- flagged$past
+            currDist <- flagged$curr
             wid <- 0.0000000003
             if (nrow(pastDist) > 0 && !all(terra::geomtype(pastDist) == "polygons")) {
               pastDistBuf <- terra::buffer(pastDist, width = wid)
