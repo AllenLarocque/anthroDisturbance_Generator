@@ -1048,6 +1048,7 @@ generateDisturbancesShp <- function(disturbanceParameters,
           newDisturbs <- NULL
           alreadyReduced <- FALSE
           lineClusterStepAutoMsg <- TRUE
+          sizeSpec <- parseDisturbanceSize(dParOri[["disturbanceSize"]], class = ORIGIN)
           
           while (areaChosenTotal < expectedNewDisturbAreaSqM){
             if (IT %in% 1:10){
@@ -1062,11 +1063,8 @@ generateDisturbancesShp <- function(disturbanceParameters,
             }
             # 1.1. Get each disturbance's size. If the expected disturbance is smaller than the 
             # normal size, we only disturb what is expected. Ensure we don't depend on bare rtnorm.
-            expr <- dParOri[["disturbanceSize"]]
-            # Ensure we always call the fully-qualified msm::rtnorm
-            expr <- gsub("(?<!msm::)rtnorm\\(", "msm::rtnorm(", expr, perl = TRUE)
-            expr <- gsub("msm::msm::", "msm::", expr, fixed = TRUE)
-            Size <- round(eval(parse(text = expr)), 0)
+            # (parsed once above, validated against a closed grammar, never evaluated as code)
+            Size <- round(drawDisturbanceSize(sizeSpec, class = ORIGIN), 0)
             remaining <- max(0, expectedNewDisturbAreaSqM - areaChosenTotal)
             if (remaining <= 0) break
             if (Size > remaining) Size <- remaining
