@@ -390,6 +390,8 @@ test_that("Yearly event order and execution follow module design", {
   # Minimal disturbanceList + parameters (see your templates)
   distList <- createDisturbanceList()
   dp       <- createDisturbanceParameters()  # fixture builds a full DP table (interval=1 by default)
+  # 1 % a year is more than one 500 m buffered site (0.8 km2 of 100), so every step builds cutblocks
+  dp[dataName == "forestry", disturbanceRate := 1]
   check_fixtures(distList, dp)               # fast-fail sanity checks
   
   # Helper: safely fetch the layer generated for a (year, sector, layer)
@@ -498,7 +500,9 @@ test_that("Generation happens only on scheduled years (disturbanceInterval)", {
   
   # Make forestry Generating run every 2y; settlements Enlarging every 1y
   dp[ dataName == "forestry"    & disturbanceOrigin == "cutblocks"   &
-        disturbanceType == "Generating",  disturbanceInterval := 2L ]
+        disturbanceType == "Generating",
+      # 1 % a year is more than one 500 m buffered site (0.8 km2 of 100), so every scheduled step builds
+      `:=`(disturbanceInterval = 2L, disturbanceRate = 1)]
   dp[ dataName == "settlements" & disturbanceOrigin == "settlements" &
         disturbanceType == "Enlarging",   disturbanceInterval := 1L ]
   

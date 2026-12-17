@@ -1024,7 +1024,8 @@ testthat::test_that("Vector polygon obstacles are rasterized and avoided", {
   con <- get_connections(out)
   testthat::expect_s4_class(con, "SpatVector")
   testthat::expect_identical(terra::geomtype(con), "lines")
-  testthat::expect_equal(nrow(terra::intersect(con, lake)), 0)
+  # a path around the lake can touch its corner in a point, but has no length inside it
+  testthat::expect_equal(sum(terra::perim(terra::intersect(con, lake))), 0)
 })
 
 # 25) Blocking branch ignores obstacles (document current behavior) ----------
