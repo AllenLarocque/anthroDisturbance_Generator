@@ -128,7 +128,7 @@ generateDisturbances <- function(disturbanceParameters,
     # will need to create it then, based on the existing disturbances.
     # Get all current disturbances
     unDL <- unlist(disturbanceList)
-    allCurrentDistLayNames <- names(unDL)[!grepl(x = names(unDL), pattern = "potential")]
+    allCurrentDistLayNames <- names(unDL)[!grepl(x = names(unDL), pattern = "potential", ignore.case = TRUE)]
     currDist <- unDL[names(unDL) %in% allCurrentDistLayNames]
     # Combine all layers, both polygons and lines, separtely
     linesLays <- currDist[sapply(currDist, geomtype) == "lines"]

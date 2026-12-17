@@ -107,18 +107,42 @@ The core events are:
    selecting the highest-potential areas (from the potential rasters) until the
    target rate is met, and (c) connects new features to linear networks (roads,
    power lines). It rasterizes and merges results so already-chosen pixels are
-   unavailable next iteration. Vector mode masks every feature in
-   `disturbanceList` (the input features and those of all earlier steps) in every
-   step; if the best potential is completely disturbed it uses the next best, and
-   if none is free it generates nothing for that class in that step. Until
-   December 2026 it masked the input features in the first step only. Reschedules
-   every `runInterval`;
+   unavailable next iteration. For vector mode see "Masking existing
+   disturbances" below. Reschedules every `runInterval`;
 4. `updatingDisturbanceList`: incorporates the new roads/power lines, adds the
    generated disturbances to the current ones, and replaces enlarged settlements
    and seismic lines with their buffered versions. Reschedules every `runInterval`.
 
 `init` validates inputs and schedules the events; a `plot` event runs on the
 `.plotInitialTime`/`.plotInterval` schedule.
+
+#### Masking existing disturbances (vector mode)
+
+In every step, new sites of Generating types are centred on potential that is
+free of every feature in `disturbanceList`: the input features and those of all
+earlier steps. Until December 2026 the input features were masked in the first
+step only.
+
+- The mask governs the *centre* of a site. Its outline, and its 500 m buffer, can
+  still overlap existing features and other new sites.
+- Polygons are masked as they are. Lines are buffered by the first value of
+  `resolutionVector` on each side and points by half of it, whatever their class.
+  Without that column the cell size of `rasterToMatch` is used, and 7.5 m when the
+  first value is missing.
+- Masked ground stays masked for the whole run, also under old cutblocks.
+- Seismic lines are the exception: they may overlap existing features, so nothing
+  is masked for them.
+- A layer is potential, and not an existing disturbance, when its name in
+  `disturbanceList` contains "potential", in any case. A potential layer with
+  another name would be masked by itself.
+- If the best potential is completely disturbed, the next best is used. If none is
+  free, the module warns and generates nothing for that class in that step; the
+  class then has no row in `PercentageDisturbances_<year>_<run>.txt`.
+- For classes in `siteSelectionAsDistributing`, the rank is drawn by weight. The
+  weights come from `probabilityDisturbance`, or from the area of the existing
+  features in each rank before masking. They are limited to the ranks that still
+  have free area, and normalised. If none of these has a weight above zero, the
+  module warns and generates nothing for that class in that step.
 
 ### Plotting
 
