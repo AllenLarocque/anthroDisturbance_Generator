@@ -107,7 +107,12 @@ The core events are:
    selecting the highest-potential areas (from the potential rasters) until the
    target rate is met, and (c) connects new features to linear networks (roads,
    power lines). It rasterizes and merges results so already-chosen pixels are
-   unavailable next iteration. Reschedules every `runInterval`;
+   unavailable next iteration. Vector mode masks every feature in
+   `disturbanceList` (the input features and those of all earlier steps) in every
+   step; if the best potential is completely disturbed it uses the next best, and
+   if none is free it generates nothing for that class in that step. Until
+   December 2026 it masked the input features in the first step only. Reschedules
+   every `runInterval`;
 4. `updatingDisturbanceList`: incorporates the new roads/power lines, adds the
    generated disturbances to the current ones, and replaces enlarged settlements
    and seismic lines with their buffered versions. Reschedules every `runInterval`.
