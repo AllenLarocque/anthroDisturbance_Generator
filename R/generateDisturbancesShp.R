@@ -36,7 +36,7 @@ generateDisturbancesShp <- function(disturbanceParameters,
   # Total study area
   if (!inherits(rasterToMatch, "SpatRaster")) rasterToMatch <- terra::rast(rasterToMatch)
   probabilityDisturbance <- if (is.null(probabilityDisturbance)) list() else probabilityDisturbance
-  studyAreaHash <- digest(studyArea)
+  studyAreaHash <- studyAreaDigest(studyArea)
   resolveSeismicLengthStats <- function(clusterVec,
                                         fallbackVec,
                                         disturbanceRow,

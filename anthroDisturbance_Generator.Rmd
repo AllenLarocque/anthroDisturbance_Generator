@@ -130,6 +130,11 @@ per-step disturbance rasters are written to `Paths[["outputPath"]]` (prefixed by
 sector name and suffixed by year) and registered via
 `SpaDES.core::registerOutputs()` so `targets` tracks them.
 
+Vector mode also writes the first-year seismic lines to
+`seismicLinesYear<year>_<digest>.shp` in `Paths[["outputPath"]]`. The digest is
+of the geometry and CRS of `studyArea`, so two study areas do not share a file.
+Files written before December 2026 carry another digest and are not read.
+
 ### Module outputs
 
 ```{r moduleOutputs-anthroDisturbance_Generator, echo = FALSE, eval = TRUE, message = FALSE, warning = FALSE}
