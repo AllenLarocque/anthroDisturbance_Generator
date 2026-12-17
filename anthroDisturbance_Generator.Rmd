@@ -59,13 +59,8 @@ are:
   (NA for Connecting). If missing when needed, the module derives it from data
   (e.g., ECCC), falling back to a yearly average of 0.2% of current disturbance;
 - `disturbanceSize`: target size in m2 for Generating types (NA for Enlarging /
-  Connecting); derived from data if not supplied. In vector mode, sites other
-  than seismic lines always have the size that was drawn: when less area is
-  missing than the next site needs, the site is placed with probability missing /
-  site area, and the step ends. The area of one step can therefore be above or
-  below the target (with a low rate, most steps build nothing); the mean over
-  steps and replicates meets it. Until December 2026 the last site was cut to the
-  missing area;
+  Connecting); derived from data if not supplied. See "Target area and whole
+  sites" below for how it is used in vector mode;
 - `disturbanceOrigin`: the `dataClass` used as the "original" to modify
   (Enlarging, Generating) or as the origin point for Connecting types;
 - `disturbanceEnd`: end points for Connecting layers (e.g., new wind turbines
@@ -76,6 +71,36 @@ Other inputs include the study area (`studyArea`), matching raster
 (`rasterToMatch`), current burn raster (`rstCurrentBurn`), `disturbanceDT`, and
 optional `DEM` / `featuresToAvoid` layers used to constrain linear-feature
 placement.
+
+#### Target area and whole sites (vector mode, Generating types other than seismic lines)
+
+The target of a step is `disturbanceRate` x study area x `disturbanceInterval`.
+It is compared with the module's own *accounted sum*: the areas of the new sites
+of the step, added up. This is a gross area, not the unique area that is newly
+disturbed:
+
+- where new sites (or, with rates on the buffered area, their 500 m buffers)
+  overlap each other or existing disturbances, the overlap counts every time;
+- with rates on the footprint, a part of a site outside the study area counts
+  too; with rates on the buffered area, each buffer is clipped to the study area.
+
+The unique area can be well below the target when sites are crowded or near the
+edge. Rates must therefore be derived with the same sum.
+
+Sites are never cut to the missing area. When less area is missing than the next
+site needs, it is placed whole with probability missing / site area, and the step
+ends. One step can be above or below the target, and with a low rate most steps
+build nothing; the accounted sum meets the target on average over steps and
+replicates. Further consequences:
+
+- the mean number of sites is not target / mean size when sizes vary: a small
+  last site is accepted more often than a large one;
+- with rates on the buffered area, `disturbanceSize` is the size *including* the
+  500 m buffer, and the footprint is what remains after removing it. Sites below
+  about 0.8 km2 (a buffered point) become points with almost no footprint, and
+  each counts as about 0.8 km2;
+- until December 2026 the last site was cut to the missing area. Results under an
+  existing seed change.
 
 The full list of module inputs:
 

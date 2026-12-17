@@ -1,6 +1,7 @@
 # Generating places whole sites. Where less area is missing than the next site needs, the site is placed
 # at full size with probability missing / site area, and the step ends; so the area meets the target on
-# average over steps and replicates. Regressions: the last site was cut to the missing area, which left
+# average over steps and replicates. The area is the generator's own accounted sum: each site counts in
+# full, also where sites overlap. Regressions: the last site was cut to the missing area, which left
 # slivers that each count as a site and can each get a road; every step with a positive rate built
 # something, however small the rate; and with rates on the buffered area, the last site was shrunk after
 # an overshoot.
@@ -17,7 +18,7 @@ road$Class <- "roads"
 
 # One step asking for `targetKm2` in sites of `sizeM2`; returns the new mines, the new roads and the area
 # the generator counted (from its log)
-oneStep <- function(seed, targetKm2, sizeM2 = "1000000", buffered = FALSE) {
+oneStep <- function(seed, targetKm2, sizeM2 = "1000000", buffered = FALSE, potential = sitesPotential) {
   dp <- data.table::data.table(
     dataName = c("mining", "roads"), dataClass = c("potentialMining", "potentialRoads"),
     disturbanceType = c("Generating", "Connecting"), disturbanceRate = c(100 * targetKm2 / 2500, NA),
@@ -28,7 +29,7 @@ oneStep <- function(seed, targetKm2, sizeM2 = "1000000", buffered = FALSE) {
   unlink(log)
   capture.output(suppressMessages(suppressWarnings(out <- generateDisturbancesShp(
     disturbanceParameters = dp, disturbanceList = list(
-      mining = list(mining = oldMine, potentialMining = sitesPotential), roads = list(roads = road)),
+      mining = list(mining = oldMine, potentialMining = potential), roads = list(roads = road)),
     rasterToMatch = sitesTemplate, studyArea = sitesStudyArea, fires = NULL, currentTime = 1,
     firstTime = FALSE, growthStepGenerating = 1, growthStepEnlargingPolys = 1, growthStepEnlargingLines = 1,
     currentDisturbanceLayer = NULL, connectingBlockSize = NULL,
@@ -41,7 +42,7 @@ oneStep <- function(seed, targetKm2, sizeM2 = "1000000", buffered = FALSE) {
   mines <- keepGeneratedThisStep(out$individualLayers$mining$mining)
   roads <- out$individualLayers$roads$roads
   off <- as.numeric(sub("^mining mining 1 +", "", readLines(log)[1]))
-  list(areaKm2 = if (nrow(mines)) terra::expanse(mines, transform = FALSE) / 1e6 else numeric(0),
+  list(mines = mines, areaKm2 = if (nrow(mines)) terra::expanse(mines, transform = FALSE) / 1e6 else numeric(0),
        nRoads = if (is.null(roads)) 0L else nrow(roads), countedKm2 = targetKm2 * (1 + off / 100))
 }
 
@@ -67,7 +68,8 @@ test_that("a target far below one site builds in few steps only, and then a whol
   n <- vapply(steps, function(s) length(s$areaKm2), integer(1))
   expect_lte(max(n), 1L)
   expect_gt(sum(n == 0L), 25L) # 36 expected
-  expect_gt(min(unlist(lapply(steps, `[[`, "areaKm2")), Inf), 0.5)
+  expect_gt(sum(n), 0L) # 4 expected
+  expect_gt(min(unlist(lapply(steps, `[[`, "areaKm2"))), 0.5)
   expect_true(all(vapply(steps, `[[`, numeric(1), "nRoads")[n == 0L] == 0L)) # nothing new, no road
 })
 
@@ -77,5 +79,24 @@ test_that("with rates on the buffered area, the counted area meets the target on
     steps <- lapply(1:40, oneStep, targetKm2 = target, sizeM2 = "4000000", buffered = TRUE)
     counted <- vapply(steps, `[[`, numeric(1), "countedKm2")
     expect_lt(abs(mean(counted) - target), 4 * sd(counted) / sqrt(length(counted)))
+  }
+})
+
+test_that("the counted area is the sum of the sites, with overlaps, and in footprint mode also outside the study area", {
+  # 4 km2 of potential along the edge of the study area, for a target of 3.5 km2: sites overlap each
+  # other and reach across the edge
+  strip <- terra::vect(terra::ext(49500, 50000, 20000, 28000), crs = sitesCrs)
+  strip$Potential <- 1
+  km2 <- function(x) sum(terra::expanse(x, transform = FALSE)) / 1e6
+  unique <- function(x) km2(terra::intersect(terra::aggregate(x), sitesStudyArea))
+  for (seed in 1:3) {
+    foot <- oneStep(seed, targetKm2 = 3.5, potential = strip)
+    expect_equal(foot$countedKm2, km2(foot$mines), tolerance = 1e-5)
+    expect_gt(foot$countedKm2, 1.1 * unique(foot$mines))
+    # rates on the buffered area: each site's 500 m buffer, clipped to the study area, counts in full
+    buff <- oneStep(seed, targetKm2 = 3.5, buffered = TRUE, potential = strip)
+    zones <- terra::buffer(buff$mines, 500)
+    expect_equal(buff$countedKm2, km2(terra::intersect(zones, sitesStudyArea)), tolerance = 1e-3)
+    expect_gt(buff$countedKm2, 1.01 * unique(zones))
   }
 })
