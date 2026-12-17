@@ -1,5 +1,5 @@
 # Every generated site is a valid polygon. SpaDES.tools::randomStudyArea() draws a random outline that
-# now and then crosses itself (about 1 site in 400). Such a site overlapping another one made a later
+# now and then crosses itself (about 1 site in 600). Such a site overlapping another one made a later
 # dissolve or erase stop with "TopologyException: side location conflict".
 
 validCrs <- "EPSG:3005"

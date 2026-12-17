@@ -51,7 +51,7 @@ checkNewDist <- function(newDist, sector, size) {
   newDist
 }
 
-# randomStudyArea() draws a random outline, and about 1 in 400 crosses itself. Dissolving or erasing
+# randomStudyArea() draws a random outline, and about 1 in 600 crosses itself. Dissolving or erasing
 # such a polygon together with an overlapping one fails ("TopologyException: side location conflict"),
 # in a later step. Repair it here, before its area is counted. makeValid() keeps all of the enclosed
 # area (a zero-width buffer drops a part of it). A valid site is returned unchanged.
