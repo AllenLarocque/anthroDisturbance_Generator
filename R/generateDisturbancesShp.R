@@ -1061,26 +1061,10 @@ generateDisturbancesShp <- function(disturbanceParameters,
                              ORIGIN, " (Year ", currentTime,"; iteration ", IT, ", ", 
                              round(100*(round(areaChosenTotal, 0)/round(expectedNewDisturbAreaSqM, 0)), 2),"% achieved)"))
             }
-            # 1.1. Get each disturbance's size. If the expected disturbance is smaller than the 
-            # normal size, we only disturb what is expected. Ensure we don't depend on bare rtnorm.
-            # (parsed once above, validated against a closed grammar, never evaluated as code)
+            # 1.1. Get each disturbance's size (parsed once above, validated against a closed grammar, never
+            # evaluated as code). It is never cut to the missing area: placeSite() below decides about a
+            # site that is larger than that.
             Size <- round(drawDisturbanceSize(sizeSpec, class = ORIGIN), 0)
-            remaining <- max(0, expectedNewDisturbAreaSqM - areaChosenTotal)
-            if (remaining <= 0) break
-            if (Size > remaining) Size <- remaining
-            # If the Size is larger than expectedNewDisturbAreaSqM, we might first make a probability of 
-            # the disturbance happening. 
-            if (Size > expectedNewDisturbAreaSqM){
-              p <- rbinom(1, size = 1, prob = (expectedNewDisturbAreaSqM/Size))
-              disturbanceHappening <- if (p == 1) TRUE else FALSE
-            } else disturbanceHappening <- TRUE
-            # If the disturbance doesn't happen:
-            if (!disturbanceHappening){
-              message(paste0("Rate of disturbance for ", ORIGIN, " is very small and the probability of ",
-                             "this disturbance happening returned 0.",
-                             " Returning layer without disturbances."))
-              break
-            }
             # 1.3. Once the best places are chosen, we place the disturbance in a new layer, which will 
             # have to be updated until we leave the while loop
             # Make an inner buffer with the half of the size of the Size to make sure we have the full 
@@ -1512,10 +1496,21 @@ generateDisturbancesShp <- function(disturbanceParameters,
               if (nrow(newDistBuff) > 1){
                 newDistBuff <- terra::aggregate(newDistBuff)
               }
-              areaChosenTotal <- areaChosenTotal + sumExpanse(newDistBuff, unit = "m", transform = FALSE)
+              newArea <- sumExpanse(newDistBuff, unit = "m", transform = FALSE)
             } else { 
-              areaChosenTotal <- areaChosenTotal + sumExpanse(newDist, unit = "m", transform = FALSE)
+              newArea <- sumExpanse(newDist, unit = "m", transform = FALSE)
             }
+            # Less area is missing than this site needs: it happens with probability missing / site area, at
+            # full size, and either way the step ends (seismic lines are trimmed to the target below)
+            if (ORIGIN != "seismicLines" &&
+                !placeSite(area = newArea, missing = expectedNewDisturbAreaSqM - areaChosenTotal)) {
+              message(paste0("The area still missing for ", Sector, " -- ", ORIGIN, " (",
+                             round((expectedNewDisturbAreaSqM - areaChosenTotal)/10000, 2),
+                             " ha) is less than one more disturbance needs (", round(newArea/10000, 2),
+                             " ha), and the probability of this disturbance happening returned 0."))
+              break
+            }
+            areaChosenTotal <- areaChosenTotal + newArea
             if (geomtype(newDist) %in% c("points", "lines")){
               if (IT == 2)
                 message("Types of geometry differ, buffering new disturbance to a minimum value")
@@ -1567,107 +1562,6 @@ generateDisturbancesShp <- function(disturbanceParameters,
                     " lines generated, to match the target of the time step.")
           }
 
-          # If we overshot the buffered-area target for polygonal Generating classes,
-          # shrink the last generated polygon so that the final 500 m–buffered area
-          # matches the expected target more closely. This is applied only for
-          # forestry/mining/oilGas polygon disturbances (not seismic lines).
-          if (isTRUE(disturbanceRateRelatesToBufferedArea) &&
-              !identical(ORIGIN, "seismicLines") &&
-              inherits(newDisturbs, "SpatVector")) {
-            gt_all <- tryCatch(unique(terra::geomtype(newDisturbs)), error = function(...) character(0))
-            if (length(gt_all) && "polygons" %in% gt_all) {
-              buff_all <- tryCatch(terra::buffer(newDisturbs, width = 500), error = function(...) NULL)
-              buff_all <- clipToStudyArea(buff_all)
-              if (inherits(buff_all, "SpatVector") && nrow(buff_all) > 0) {
-                featAreas <- sumExpanse(buff_all, unit = "m", transform = FALSE)
-                totArea <- suppressWarnings(as.numeric(sum(featAreas, na.rm = TRUE)))
-                overshoot <- suppressWarnings(as.numeric(totArea - expectedNewDisturbAreaSqM))
-                if (is.finite(overshoot) && overshoot > 0) {
-                  lastIdx <- length(featAreas)
-                  lastArea <- featAreas[lastIdx]
-                  prevArea <- totArea - lastArea
-                  targetLast <- max(0, expectedNewDisturbAreaSqM - prevArea)
-                  
-                  if (targetLast <= 0) {
-                    message(paste0("Overshoot for ", Sector, " -- ", ORIGIN,
-                                   " is fully attributable to last polygon; dropping it to meet target."))
-                    if (nrow(newDisturbs) > 1L) {
-                      newDisturbs <- newDisturbs[seq_len(nrow(newDisturbs) - 1L), ]
-                      buff_all <- tryCatch(terra::buffer(newDisturbs, width = 500), error = function(...) NULL)
-                      areaChosenTotal <- if (inherits(buff_all, "SpatVector") && nrow(buff_all) > 0) {
-                        sumExpanse(buff_all, unit = "m", transform = FALSE)
-                      } else {
-                        0
-                      }
-                    } else {
-                      newDisturbs <- NULL
-                      areaChosenTotal <- 0
-                    }
-                  } else {
-                    geomLast <- newDisturbs[nrow(newDisturbs), ]
-                    gt_last <- tryCatch(terra::geomtype(geomLast)[1], error = function(...) NA_character_)
-                    if (isTRUE(gt_last == "polygons")) {
-                      bestGeom <- geomLast
-                      bestArea <- lastArea
-                      # Rough upper bound for shrink distance based on equivalent-circle radius
-                      upper <- suppressWarnings(sqrt(lastArea / pi))
-                      if (!is.finite(upper) || upper <= 0) upper <- 1000
-                      lower <- 0
-                      for (it_shrink in seq_len(12L)) {
-                        mid <- (lower + upper) / 2
-                        if (!is.finite(mid) || mid <= 0) break
-                        shrunk <- tryCatch(terra::buffer(geomLast, width = -mid), error = function(...) NULL)
-                        if (is.null(shrunk) || nrow(shrunk) == 0L ||
-                            any(is.na(as.vector(terra::ext(shrunk))))) {
-                          upper <- mid
-                          next
-                        }
-                        buff_mid <- tryCatch(terra::buffer(shrunk, width = 500), error = function(...) NULL)
-                        if (is.null(buff_mid) || nrow(buff_mid) == 0L) {
-                          upper <- mid
-                          next
-                        }
-                        areaMid <- suppressWarnings(as.numeric(sumExpanse(buff_mid, unit = "m", transform = FALSE)))
-                        if (!is.finite(areaMid) || areaMid <= 0) {
-                          upper <- mid
-                          next
-                        }
-                        if (abs(areaMid - targetLast) < abs(bestArea - targetLast)) {
-                          bestGeom <- shrunk
-                          bestArea <- areaMid
-                        }
-                        if (areaMid > targetLast) {
-                          # still too big → shrink more
-                          lower <- mid
-                        } else {
-                          # too small → shrink less
-                          upper <- mid
-                        }
-                      }
-                      # Replace the last feature with the shrunken geometry
-                      if (!is.null(bestGeom) && nrow(bestGeom) > 0L) {
-                        if (nrow(newDisturbs) > 1L) {
-                          keep <- newDisturbs[seq_len(nrow(newDisturbs) - 1L), ]
-                          newDisturbs <- rbind(keep, bestGeom)
-                        } else {
-                          newDisturbs <- bestGeom
-                        }
-                        buff_all <- tryCatch(terra::buffer(newDisturbs, width = 500), error = function(...) NULL)
-                        buff_all <- clipToStudyArea(buff_all)
-                        areaChosenTotal <- if (inherits(buff_all, "SpatVector") && nrow(buff_all) > 0) {
-                          sumExpanse(buff_all, unit = "m", transform = FALSE)
-                        } else {
-                          0
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-          
-          
           message(paste0("Percentage of disturbed future area after buffer: ", 
                          round(100*(areaChosenTotal/totalstudyAreaVAreaSqm), 4), "%."))
           
