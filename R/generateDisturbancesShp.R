@@ -1337,6 +1337,22 @@ generateDisturbancesShp <- function(disturbanceParameters,
             #  }
             #}
             
+            # A point or a line is returned as a polygon a fraction of a nanometre wide. Make it before
+            # its area is counted, so that the count is that of the site returned: a 500 m buffer of the
+            # polygon has another outline than one of the point.
+            if (geomtype(newDist) %in% c("points", "lines")){
+              if (IT == 2)
+                message("Types of geometry differ, buffering new disturbance to a minimum value")
+              wid <- 0.0000000003  
+              newDistBuf <- terra::buffer(newDist, width = wid)
+              while (any(is.na(as.vector(ext(newDistBuf))))){
+                message(paste0("Minimum buffering size (", wid,") failed. Increasing buffering size..."))
+                wid <- wid + wid
+                newDistBuf <- terra::buffer(newDist, width = wid)
+              }
+              newDist <- newDistBuf
+            }
+
             if (useBufferedArea){
               newDistBuff <- terra::buffer(newDist, width = 500) 
               newDistBuff <- clipToStudyArea(newDistBuff)
@@ -1358,18 +1374,6 @@ generateDisturbancesShp <- function(disturbanceParameters,
               break
             }
             areaChosenTotal <- areaChosenTotal + newArea
-            if (geomtype(newDist) %in% c("points", "lines")){
-              if (IT == 2)
-                message("Types of geometry differ, buffering new disturbance to a minimum value")
-              wid <- 0.0000000003  
-              newDistBuf <- terra::buffer(newDist, width = wid)
-              while (any(is.na(as.vector(ext(newDistBuf))))){
-                message(paste0("Minimum buffering size (", wid,") failed. Increasing buffering size..."))
-                wid <- wid + wid
-                newDistBuf <- terra::buffer(newDist, width = wid)
-              }
-              newDist <- newDistBuf
-            }
             
             if (ORIGIN == "seismicLines"){
               # Crop again because features may extend outside the study area
