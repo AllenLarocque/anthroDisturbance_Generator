@@ -1312,6 +1312,7 @@ generateDisturbancesShp <- function(disturbanceParameters,
               
               ### CATCHING PROBLEMS ###
               newDist <- checkNewDist(newDist, Sector, Size)
+              newDist <- repairNewDist(newDist, Sector)
               #########################
               
               cn <- names(centerPoint)
