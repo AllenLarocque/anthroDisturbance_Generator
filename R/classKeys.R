@@ -51,6 +51,21 @@ checkNewDist <- function(newDist, sector, size) {
   newDist
 }
 
+# randomStudyArea() draws a random outline, and about 1 in 600 crosses itself. Dissolving or erasing
+# such a polygon together with an overlapping one fails ("TopologyException: side location conflict"),
+# in a later step. Repair it here, before its area is counted. makeValid() keeps all of the enclosed
+# area (a zero-width buffer drops a part of it). A valid site is returned unchanged.
+repairNewDist <- function(newDist, sector) {
+  if (all(terra::is.valid(newDist))) return(newDist)
+  fixed <- terra::makeValid(newDist)
+  if (nrow(fixed) != nrow(newDist) || !all(terra::is.valid(fixed)) ||
+      !all(terra::geomtype(fixed) == "polygons")) {
+    stop("generateDisturbancesShp: a generated site for ", sector, " has an invalid outline that ",
+         "terra::makeValid() could not repair.", call. = FALSE)
+  }
+  fixed
+}
+
 # Merge the Connecting results of a sector that has more than one row. Each element of `Connected`
 # is named by its sector and holds list(<destination class> = SpatVector) or NULL. Layers are
 # bound only within the same destination class, and the class names are kept.

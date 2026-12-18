@@ -394,131 +394,18 @@ generateDisturbancesShp <- function(disturbanceParameters,
   }
   RES <- RES[1]
   if (!is.finite(RES) || RES <= 0) RES <- 7.5
-  toSpat <- function(x) {
-    if (inherits(x, "SpatVector")) return(x)
-    if (inherits(x, "sf")) return(terra::vect(x))
-    x
-  }
   hasFeatures <- function(x) inherits(x, "SpatVector") &&
     tryCatch(terra::nrow(x) > 0L, error = function(...) FALSE)
 
-  if (is.null(currentDisturbanceLayer)){
-    message(paste0("currentDisturbanceLayer is NULL. This is likely the first year of the",
-                   " simulation. Creating current disturbed polygons..."))
-    # Current layer is null, which indicates this might be the first year of the simulation. I
-    # will need to create it then, based on the existing disturbances.
-    # Get all current disturbances
-    # only pull out the spatial layers, drop anything else (e.g. numeric 1)
-    
-    # flatten the disturbanceList
-    unDL <- unlist(disturbanceList, recursive = FALSE)
-    # keep only the “current” layers (drop anything with "potential" in its name)
-    validNames <- names(unDL)[ ! grepl("potential", names(unDL)) ]
-    unDL <- unDL[ validNames ]
-    # from those, keep only spatial objects (drop numerics, etc.)
-    currDist <- Filter(function(x) inherits(x, c("SpatVector", "sf", "Spatial", "RasterLayer", "SpatRaster")), unDL)
-    # Combine all layers, both polygons and lines, separately
-    linesLays <- currDist[sapply(currDist, geomtype) == "lines"]
-    polyLays  <- currDist[sapply(currDist, geomtype) == "polygons"]
-    # Drop zero-row layers to avoid empty rbind() calls
-    if (length(linesLays)) {
-      linesLays <- Filter(function(x) {
-        inherits(x, "SpatVector") && tryCatch(nrow(x) > 0L, error = function(...) FALSE)
-      }, linesLays)
-    }
-    if (length(polyLays)) {
-      polyLays <- Filter(function(x) {
-        inherits(x, "SpatVector") && tryCatch(nrow(x) > 0L, error = function(...) FALSE)
-      }, polyLays)
-    }
-    if (length(linesLays)) {
-      linesLays <- lapply(linesLays, toSpat)            # keep raw line geometry
-    }
-    polyLays  <- lapply(polyLays, toSpat)
-    hasFeatures <- function(x) inherits(x, "SpatVector") &&
-      tryCatch(terra::nrow(x) > 0L, error = function(...) FALSE)
-    linesLays <- Filter(hasFeatures, linesLays)
-    polyLays  <- Filter(hasFeatures, polyLays)
-    # buffered copies of lines for masking only
-    maskLinesLays <- lapply(linesLays, function(x) {
-      if (inherits(x, "SpatVector")) terra::buffer(x, width = RES) else x
-    })
-    maskLinesLays <- Filter(hasFeatures, maskLinesLays)
-    if (!length(polyLays) && !length(linesLays)) {
-      # No current disturbances — proceed with generation using full potential
-      allLays <- NULL
-    } else {
-      linesAndPolys <- Filter(Negate(is.null), c(polyLays, maskLinesLays))
-      if (length(linesAndPolys)) {
-        msgClasses <- paste(vapply(linesAndPolys, function(x) paste(class(x), collapse = "/"), character(1)), collapse = ", ")
-        message("Combining current disturbance layers (", length(linesAndPolys), ") classes: ", msgClasses)
-      }
-      if (length(linesAndPolys) == 0L) {
-        allLays <- NULL
-      } else {
-        sfList <- lapply(linesAndPolys, function(x) {
-          if (inherits(x, "SpatVector")) x <- sf::st_as_sf(x)
-          if (inherits(x, "sf")) x[, 0, drop = FALSE] else NULL
-        })
-        sfList <- Filter(function(x) inherits(x, "sf") && nrow(x) > 0L, sfList)
-        if (!length(sfList)) {
-          allLays <- NULL
-        } else {
-          combinedSF <- do.call(rbind, sfList)
-          allLays <- terra::vect(combinedSF)
-        }
-      }
-    }
-  } else {
-    if (is(currentDisturbanceLayer, "RasterLayer"))
-      allLaysRas <- terra::rast(currentDisturbanceLayer) else
-        if (is(currentDisturbanceLayer, "SpatRaster")) 
-          allLaysRas <- currentDisturbanceLayer else {
-            curDistVcs <- unlist(currentDisturbanceLayer)
-            curDistVcsAll <- lapply(names(curDistVcs), function(eachVectNm){
-              eachVect <- curDistVcs[[eachVectNm]]
-              if (length(eachVect) == 0) return(NULL)
-              message(paste0("Buffering and/or merging polygons for ", eachVectNm))
-              if (geomtype(eachVect) != "polygons"){
-                if (geomtype(eachVect) == "points"){
-                  buffVect <- terra::buffer(eachVect, width = RES/2)
-                } else {
-                  buffVect <- terra::buffer(eachVect, width = RES)
-                }
-              } else {
-                buffVect <- terra::aggregate(eachVect, dissolve = TRUE)
-              }
-              return(buffVect)
-            })
-            names(curDistVcsAll) <- NULL
-            curDistVcsAll <- lapply(curDistVcsAll, toSpat)
-            curDistVcsAll <- Filter(hasFeatures, curDistVcsAll)
-            if (!length(curDistVcsAll)) {
-              allLays <- NULL
-            } else {
-              sfList <- lapply(curDistVcsAll, function(x) {
-                if (inherits(x, "SpatVector")) x <- sf::st_as_sf(x)
-                if (inherits(x, "sf")) x[, 0, drop = FALSE] else NULL
-              })
-              sfList <- Filter(function(x) inherits(x, "sf") && nrow(x) > 0L, sfList)
-              if (!length(sfList)) {
-                allLays <- NULL
-              } else {
-                message("Combining existing disturbance vectors (", length(sfList), ")")
-                allLays <- terra::vect(do.call(rbind, sfList))
-              }
-            }
-          }
-        # Create allLaysRas, which is the disturbance raster with all disturbances rasterized, with
-        # value == 1 for the disturbed pixels. Non-disturbed pixels are NA
-  }
-  
   dPar <- disturbanceParameters[disturbanceType  %in% "Generating", ]
   if (nrow(dPar) == 0){
     # Means we don't have any Generated (i.e., there is nothing disturbed there!)
     message(crayon::white("No Generated disturbances in the study area, returning NULL..."))
     Generated <- NULL
   } else {
+    # Every existing disturbance is masked in every step. currentDisturbanceLayer holds only the features
+    # of the previous step, which are in disturbanceList too.
+    allLays <- existingDisturbanceMask(disturbanceList, width = RES, crs = terra::crs(studyArea))
     whichSector <- dPar[["dataName"]]
     Generated <- lapply(1:nrow(dPar), function(ROW) {
       Sector <- dPar[ROW, dataName]
@@ -741,11 +628,7 @@ generateDisturbancesShp <- function(disturbanceParameters,
             ))
             expectedNewDisturbAreaSqM <- availArea
           }
-          # Hard stop so we never loop forever even if nothing changes
-          maxITR   <- max(5L, nAvail + 5L)
-          prevTotal <- -Inf
-          tol       <- 1e-6
-          
+
           # Make sure we select the areas to disturb in a way we have enough space to disturb the necessary sizes
           ITR <- 1
           totalAreaAvailable <- 0
@@ -816,23 +699,10 @@ generateDisturbancesShp <- function(disturbanceParameters,
             } else {
               potLayTopValid <- potLayTop
             }
-            # If everything got erased, fall back to the un-erased potential; if that
-            # is also empty, stop.
-            if (!inherits(potLayTopValid, "SpatVector") || nrow(potLayTopValid) == 0) {
-              warning(paste0(
-                "No valid potential features remain after erasing/intersection for ",
-                Sector, " -- ", ORIGIN,
-                ". Falling back to full potential for this iteration."
-              ), immediate. = TRUE)
-              potLayTopValid <- potLayTop
-              if (!inherits(potLayTopValid, "SpatVector") || nrow(potLayTopValid) == 0) {
-                warning("Fallback potential is also empty. Stopping.")
-                return(NULL)
-              }
-            }
 
-            # Now check if there is enough space for the expected disturbance!
-            totalAreaAvailable <- tryCatch(
+            # Now check if there is enough space for the expected disturbance! Where all of the chosen
+            # places are disturbed there is none, and the next best places are added.
+            totalAreaAvailable <- if (!hasFeatures(potLayTopValid)) 0 else tryCatch(
               sumExpanse(terra::aggregate(potLayTopValid, dissolve = TRUE),
                          transform = FALSE, unit = "m"),
               error = function(e) {
@@ -841,70 +711,35 @@ generateDisturbancesShp <- function(disturbanceParameters,
               }
             )
             
-            # --- termination guard: no progress or too many iterations ---
+            # --- termination guard: area unknown, or all places already chosen ---
             if (!is.finite(totalAreaAvailable) || is.na(totalAreaAvailable)) {
               warning("Total available area could not be computed (NA/Inf). Stopping.")
               break
             }
-            if (ITR > maxITR || abs(totalAreaAvailable - prevTotal) < tol) {
+            if (totalAreaAvailable < expectedNewDisturbAreaSqM && length(rowsToChoose) >= nAvail) {
               warning(sprintf(
                 "Stopping after %d iterations: no more usable potential (%.2f m² of %.2f m² requested).",
-                ITR - 1, as.numeric(totalAreaAvailable), as.numeric(expectedNewDisturbAreaSqM)
+                ITR, as.numeric(totalAreaAvailable), as.numeric(expectedNewDisturbAreaSqM)
               ))
               break
             }
-            prevTotal <- totalAreaAvailable
             
             ITR <- ITR + 1
           }
           
-          # If probabilityDisturbance is NOT provided, calculate
-          if (all(ORIGIN %in% siteSelectionAsDistributing,
-                  is.null(probabilityDisturbance[[ORIGIN]]))){ # NOTE: Potentiall yery time consuming!
+          if (!hasFeatures(potLayTopValid)) {
+            # The unmasked potential is not an alternative: new features would be on existing ones
+            warning("No potential for ", Sector, " -- ", ORIGIN, " is free of existing disturbances; ",
+                    "nothing is generated in this step (year ", currentTime, ").",
+                    immediate. = TRUE, call. = FALSE)
+            return(if (hasFeatures(Lay)) setGeneratedThisStep(Lay, FALSE) else NULL)
+          }
+          
+          # If probabilityDisturbance is NOT provided, calculate it from the existing features
+          siteByProbability <- ORIGIN %in% siteSelectionAsDistributing
+          if (siteByProbability && is.null(probabilityDisturbance[[ORIGIN]])) { # NOTE: can be very time consuming!
             message(paste0("probabilityDisturbance for ", ORIGIN, " is NULL. Calculating from data..."))
-            # 1. Extract the total area of each polygon type
-            potLayTopValid$areaPerPoly <- expanse_vec(potLayTopValid, unit = "m", transform = FALSE)
-            # 2. Sum all to calculate the total area of all polys
-            totAreaPolys <- sum(potLayTopValid$areaPerPoly)
-            # 3. Get the total disturbance area for each polygon type       
-            areaDistPerPoly <- terra::intersect(Lay, potLayTopValid) # This is super time demanding. 
-            # Allow to pass a proportion. This would also avoid completely selecting all polygons if passed! 
-            # 4. Calculate the total percentage of the disturbance per polygon type
-            buffSeisL <- terra::buffer(areaDistPerPoly, width = 3) # Need to aggregate to avoid double counting!
-            areaDistPerPoly$area <- expanse_vec(buffSeisL, unit = "m", transform = FALSE)
-            
-            # --- Ensure polygons and required attributes for area accounting ----
-            if (inherits(areaDistPerPoly, "SpatVector")) {
-              gt <- terra::geomtype(areaDistPerPoly)[1]
-              if (gt == "lines") {
-                # use precomputed buffered layer if available (faster and consistent)
-                if (exists("buffSeisL", inherits = TRUE) &&
-                    inherits(buffSeisL, "SpatVector") &&
-                    terra::geomtype(buffSeisL)[1] == "polygons") {
-                  areaDistPerPoly <- buffSeisL
-                } else {
-                  # fallback: buffer now; width in METRES from params
-                  w <- if (!is.null(getOption("seismic_erase_width"))) getOption("seismic_erase_width") else 50
-                  if (exists("seismic_erase_width", inherits = TRUE)) w <- seismic_erase_width
-                  areaDistPerPoly <- terra::buffer(areaDistPerPoly, width = w)
-                }
-              }
-              # keep Potential and compute area by class
-              if (!"Potential" %in% names(areaDistPerPoly)) areaDistPerPoly$Potential <- 1L
-              areaDistPerPoly <- terra::aggregate(areaDistPerPoly, by = "Potential", fun = sum, dissolve = TRUE)
-              areaDistPerPoly$area <- expanse_vec(areaDistPerPoly)
-            }
-            
-            # Build the table explicitly (terra versions differ on `geom` arg)
-            df <- sf::st_drop_geometry(sf::st_as_sf(areaDistPerPoly))
-            areaDT <- data.table::as.data.table(df[, c("Potential","area")])
-            
-            totAreaDT <- areaDT[, disturbedArea := sum(area), by = Potential]
-            totAreaDT[, area := NULL]
-            totAreaDT <- unique(totAreaDT)
-            totAreaDT[, probPoly := disturbedArea/sum(totAreaDT$disturbedArea)]
-            # 5. This percentage is = to the probability a disturbance will occur in that polygon --> Need to pass this value!
-            probabilityDisturbance[[ORIGIN]] <- totAreaDT[, c("Potential", "probPoly")]
+            probabilityDisturbance[[ORIGIN]] <- historicalRankWeights(Lay, potLay)
           } else {
             # If provided, test that probabilityDisturbance matches the Potential
             potValsPassed <- unique(sort(probabilityDisturbance[[ORIGIN]][["Potential"]]))
@@ -927,6 +762,20 @@ generateDisturbancesShp <- function(disturbanceParameters,
                                "cause of concern but may help identify errors."), 
                         immediate. = TRUE)
               }
+            }
+          }
+          if (siteByProbability) {
+            # Only ranks with free area can be drawn. (Seismic clusters are not sited by rank weights.)
+            rankWeights <- limitRankWeights(probabilityDisturbance[[ORIGIN]], potLayTopValid$Potential)
+            if (nrow(rankWeights) == 0L && !(ORIGIN == "seismicLines" && useClusterMethod)) {
+              listed <- function(x) if (length(x)) paste(sort(unique(x)), collapse = ", ") else "none"
+              weights <- probabilityDisturbance[[ORIGIN]]
+              warning("No potential rank for ", Sector, " -- ", ORIGIN, " has both free area and a weight above ",
+                      "zero for siting by probability; nothing is generated in this step (year ", currentTime,
+                      "; free ranks: ", listed(potLayTopValid$Potential), "; ranks with a weight: ",
+                      listed(weights[["Potential"]][weights[["probPoly"]] > 0]), ").",
+                      immediate. = TRUE, call. = FALSE)
+              return(if (hasFeatures(Lay)) setGeneratedThisStep(Lay, FALSE) else NULL)
             }
           }
           # For seismic Lines we need to do some area processing of the before we can 
@@ -1315,9 +1164,7 @@ generateDisturbancesShp <- function(disturbanceParameters,
                 rs <- matrix(runif(2*seismicLineGrids, 50, 100), ncol = 2, byrow = TRUE) # For the raster below
                 if (ORIGIN %in% siteSelectionAsDistributing){
                   # 6. Select from the polygon finalPotLay the one which will have the disturbance by applying the probability
-                  polyToChoose <- sample(probabilityDisturbance[[ORIGIN]][["Potential"]],
-                                         size = 1,
-                                         prob = probabilityDisturbance[[ORIGIN]][["probPoly"]])
+                  polyToChoose <- rankWeights$Potential[sample.int(nrow(rankWeights), size = 1, prob = rankWeights$probPoly)]
                   currFinalPotLay <- finalPotLay[finalPotLay$Potential == polyToChoose]
                   centerPoint <- terra::spatSample(currFinalPotLay, size = seismicLineGrids, method = "random")
                 } else {
@@ -1449,11 +1296,10 @@ generateDisturbancesShp <- function(disturbanceParameters,
             } else {
               # Get a point within the layer:
               if (ORIGIN %in% siteSelectionAsDistributing){
-                polyToChoose <- sample(probabilityDisturbance[[ORIGIN]][["Potential"]],
-                                       size = 1,
-                                       prob = probabilityDisturbance[[ORIGIN]][["probPoly"]])
+                polyToChoose <- rankWeights$Potential[sample.int(nrow(rankWeights), size = 1, prob = rankWeights$probPoly)]
                 currFinalPotLay <- potLayTopValid[potLayTopValid$Potential == polyToChoose]
-                centerPoint <- terra::spatSample(currFinalPotLay, size = seismicLineGrids, method = "random")             
+                # one point: the site is centred on the mean of the points it is given
+                centerPoint <- terra::spatSample(currFinalPotLay, size = 1, method = "random")
               } else {
                 centerPoint <- terra::spatSample(potLayTopValid, size = 1, method = "random")
               }
@@ -1466,6 +1312,7 @@ generateDisturbancesShp <- function(disturbanceParameters,
               
               ### CATCHING PROBLEMS ###
               newDist <- checkNewDist(newDist, Sector, Size)
+              newDist <- repairNewDist(newDist, Sector)
               #########################
               
               cn <- names(centerPoint)
