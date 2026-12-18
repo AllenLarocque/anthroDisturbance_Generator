@@ -1024,7 +1024,8 @@ testthat::test_that("Vector polygon obstacles are rasterized and avoided", {
   con <- get_connections(out)
   testthat::expect_s4_class(con, "SpatVector")
   testthat::expect_identical(terra::geomtype(con), "lines")
-  testthat::expect_equal(nrow(terra::intersect(con, lake)), 0)
+  # a path around the lake can touch its corner in a point, but has no length inside it
+  testthat::expect_equal(sum(terra::perim(terra::intersect(con, lake))), 0)
 })
 
 # 25) Blocking branch ignores obstacles (document current behavior) ----------
@@ -2236,12 +2237,15 @@ test_that("Generating: tiny size vs 500 m buffered point → fallback semantics 
   testthat::skip_if_not_installed("sf")
   testthat::skip_if_not_installed("SpaDES.tools")
   
-  r  <- terra::rast(nrows = 60, ncols = 60, xmin = 0, xmax = 600, ymin = 0, ymax = 600, vals = 1)
+  # The target is the area of one 500 m buffered point, so one site is placed: a target below that
+  # would place it only now and then
+  set.seed(1)
+  r  <- terra::rast(nrows = 60, ncols = 60, xmin = 0, xmax = 3000, ymin = 0, ymax = 3000, vals = 1)
   terra::crs(r) <- "EPSG:3005"
   sa <- terra::as.polygons(terra::ext(r)); terra::crs(sa) <- terra::crs(r)
   Paths <<- list(outputPath = tempdir(), inputPath = tempdir())
   
-  pot <- terra::vect("POLYGON ((50 50, 50 550, 550 550, 550 50, 50 50))"); terra::crs(pot) <- terra::crs(r)
+  pot <- terra::vect("POLYGON ((600 600, 600 2400, 2400 2400, 2400 600, 600 600))"); terra::crs(pot) <- terra::crs(r)
   pot$Potential <- 1L
   lay <- terra::vect("POLYGON ((100 100, 100 150, 150 150, 150 100, 100 100))"); terra::crs(lay) <- terra::crs(r)
   dList <- list(industry = list(mining = lay, potentialMining = pot))
@@ -2251,7 +2255,7 @@ test_that("Generating: tiny size vs 500 m buffered point → fallback semantics 
     dataName            = "industry",
     disturbanceOrigin   = "mining",
     dataClass           = "potentialMining",
-    disturbanceRate     = 0.01,     # 0.01% of the study area
+    disturbanceRate     = 100 * pi * 500^2 / 3000^2, # % of the study area
     disturbanceInterval = 1,
     potentialField      = "Potential",
     disturbanceSize     = "200"     # m^2 — forces fallback
