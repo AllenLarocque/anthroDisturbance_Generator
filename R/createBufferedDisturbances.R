@@ -12,7 +12,7 @@ createBufferedDisturbances <- function(disturbanceList,
   cell_km2 <- prod(terra::res(targetSR)) / 1e6           ### FIX: real cell area
   
   unlistedDL <- unlist(disturbanceList)
-  nonPotentialLayers <- names(unlistedDL)[!grepl(x = names(unlistedDL), "potential")]
+  nonPotentialLayers <- names(unlistedDL)[!grepl(x = names(unlistedDL), "potential", ignore.case = TRUE)]
   
   allBuffered <- lapply(nonPotentialLayers, function(INDEX) {
     lay <- unlistedDL[[INDEX]]
