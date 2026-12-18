@@ -96,7 +96,21 @@ test_that("the counted area is the sum of the sites, with overlaps, and in footp
     # rates on the buffered area: each site's 500 m buffer, clipped to the study area, counts in full
     buff <- oneStep(seed, targetKm2 = 3.5, buffered = TRUE, potential = strip)
     zones <- terra::buffer(buff$mines, 500)
-    expect_equal(buff$countedKm2, km2(terra::intersect(zones, sitesStudyArea)), tolerance = 1e-3)
+    expect_equal(buff$countedKm2, km2(terra::intersect(zones, sitesStudyArea)), tolerance = 1e-6)
     expect_gt(buff$countedKm2, 1.01 * unique(zones))
+  }
+})
+
+test_that("with rates on the buffered area, a site smaller than its buffer counts the zone of the site returned", {
+  # A site smaller than a 500 m circle is placed as its centre point, and returned as a polygon a
+  # fraction of a nanometre wide. Regression: the generator counted the 500 m buffer of the point,
+  # whose outline differs from that of the returned polygon by about 2e-4 of the area.
+  km2 <- function(x) sum(terra::expanse(x, transform = FALSE)) / 1e6
+  for (seed in 1:3) {
+    pts <- oneStep(seed, targetKm2 = 3, sizeM2 = "100000", buffered = TRUE)
+    expect_gt(nrow(pts$mines), 1)
+    expect_true(all(pts$areaKm2 < 1e-6)) # every site is a point
+    zones <- terra::intersect(terra::buffer(pts$mines, 500), sitesStudyArea)
+    expect_equal(pts$countedKm2, km2(zones), tolerance = 1e-6)
   }
 })
