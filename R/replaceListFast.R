@@ -54,7 +54,7 @@ replaceListFast <- function(disturbanceList,
     # and new layers: createdInSimulationTime
     # Get all potential names. Will be used internally and externally in the lapply
     potentialLayName <- names(disturbanceList[[Sector]])[grepl(x = names(disturbanceList[[Sector]]),
-                                                               pattern = "potential")]
+                                                               pattern = "potential", ignore.case = TRUE)]
     # Layers available for updates
     upToDate <- updatedLayers[updatedLayerIndex]
     # As I have repeated names (i.e., for
