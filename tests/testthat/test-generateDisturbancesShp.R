@@ -636,7 +636,7 @@ test_that("Generating mining clamps when requested area exceeds available potent
   
   # --- STUB the expected seismic cache file (needed on firstTime=TRUE) ---
   outdir <- tempdir()
-  studyAreaHash <- digest::digest(sa)
+  studyAreaHash <- studyAreaDigest(sa)
   seis_stub_path <- file.path(outdir, sprintf("seismicLinesYear%04d_%s.shp", 2020L, studyAreaHash))
   seis_stub <- vect(matrix(c(8,0, 9,0), ncol=2, byrow=TRUE), type="lines", crs=crs(r))
   terra::writeVector(seis_stub, seis_stub_path, overwrite=TRUE)
@@ -1449,7 +1449,7 @@ test_that("firstTime TRUE picks up seismicLinesFirstYear via stub", {
   crs(poly_large) <- crs(r)
   
   # 2. Compute the hash exactly as the function does
-  studyAreaHash <- digest::digest(sa)
+  studyAreaHash <- studyAreaDigest(sa)
   
   # 3. Write a complete ESRI Shapefile stub using sf
   stub_shp <- file.path(
@@ -1734,7 +1734,7 @@ test_that("Cutblock centroids don't fall inside burned area", {
   
   # --- stub the expected seismic cache file ---
   outdir <- tempdir()
-  studyAreaHash <- digest::digest(sa)
+  studyAreaHash <- studyAreaDigest(sa)
   seis_stub_path <- file.path(outdir, sprintf("seismicLinesYear%04d_%s.shp", 2020L, studyAreaHash))
   
   # minimal valid line so terra::vect() can read it
